@@ -1,0 +1,74 @@
+import hashlib
+import uuid
+from pathlib import Path
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from backend.app.auth.dependencies import admin_user, current_user
+from backend.app.auth.models import User
+from backend.app.core.config import get_settings
+from backend.app.db import get_db
+from backend.app.files.models import StoredFile
+
+router = APIRouter(prefix="/api/v1/files", tags=["files"])
+ALLOWED_EXTENSIONS = {".jar", ".zip", ".rar", ".java", ".json", ".yaml", ".yml", ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp", ".pdf"}
+MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024
+
+def storage_path() -> Path:
+    path = Path(get_settings().storage_dir).resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+def safe_name(name: str) -> str:
+    return Path(name).name[:255]
+
+@router.get("")
+def list_files(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    query = select(StoredFile).order_by(StoredFile.created_at.desc())
+    if user.role not in {"OWNER", "ADMIN"}:
+        query = query.where(StoredFile.owner_id == user.id)
+    rows = db.scalars(query).all()
+    return [{"id": row.id, "name": row.original_name, "size": row.size, "content_type": row.content_type, "sha256": row.sha256, "owner_id": row.owner_id, "created_at": row.created_at} for row in rows]
+
+@router.post("", status_code=201)
+async def upload_file(upload: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    original_name = safe_name(upload.filename or "upload.bin")
+    if Path(original_name).suffix.lower() not in ALLOWED_EXTENSIONS:
+        raise HTTPException(415, "Dieser Dateityp ist nicht freigegeben.")
+    storage_name = uuid.uuid4().hex + Path(original_name).suffix.lower()
+    destination = storage_path() / storage_name
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with destination.open("wb") as target:
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_FILE_SIZE:
+                    raise HTTPException(413, "Datei ist größer als 10 GB.")
+                digest.update(chunk)
+                target.write(chunk)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    record = StoredFile(original_name=original_name, storage_name=storage_name, content_type=upload.content_type or "application/octet-stream", size=size, sha256=digest.hexdigest(), owner_id=user.id)
+    db.add(record); db.commit(); db.refresh(record)
+    return {"id": record.id, "name": record.original_name, "size": record.size, "sha256": record.sha256}
+
+@router.get("/{file_id}/download")
+def download_file(file_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    record = db.get(StoredFile, file_id)
+    if not record: raise HTTPException(404, "Datei nicht gefunden.")
+    if record.owner_id != user.id and user.role not in {"OWNER", "ADMIN"}: raise HTTPException(403, "Kein Zugriff auf diese Datei.")
+    path = storage_path() / record.storage_name
+    if not path.is_file(): raise HTTPException(410, "Datei ist nicht mehr verfügbar.")
+    return FileResponse(path, filename=record.original_name, media_type=record.content_type)
+
+@router.delete("/{file_id}")
+def delete_file(file_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    record = db.get(StoredFile, file_id)
+    if not record: raise HTTPException(404, "Datei nicht gefunden.")
+    if record.owner_id != user.id and user.role not in {"OWNER", "ADMIN"}: raise HTTPException(403, "Kein Zugriff auf diese Datei.")
+    (storage_path() / record.storage_name).unlink(missing_ok=True)
+    db.delete(record); db.commit()
+    return {"status": "deleted_permanently", "file_id": file_id}

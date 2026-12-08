@@ -1,0 +1,23 @@
+/* WhatsApp-Web-inspirierte Messenger-Fläche */
+.content{max-width:none;padding:56px clamp(24px,4vw,72px)}
+.messenger{width:100%;max-width:1540px;margin:0 auto}
+.messenger>.section-head{max-width:1540px}
+.messenger>.new-chat{width:min(100%,760px)}
+.chat-layout{width:100%;height:min(760px,max(460px,calc(100dvh - 270px)));min-height:460px;max-height:calc(100dvh - 270px);grid-template-columns:340px minmax(0,1fr);align-items:stretch;border-radius:16px}
+.conversation-list,.chat-window{height:100%;max-height:100%;align-self:stretch}
+.conversation-list{padding:18px 12px}
+.conversation-heading{padding:0 6px 4px;font-size:16px}
+.conversation-filter{height:42px;padding:0 14px;margin:4px 6px 12px;width:calc(100% - 12px)}
+.conversation{padding:13px 10px;border-radius:10px;margin-bottom:2px}
+.conversation-avatar{min-width:44px;height:44px}
+.chat-header{padding:16px 24px}
+.messages{padding:24px clamp(24px,8vw,130px)}
+.message{max-width:min(68%,680px);padding:10px 12px;border-radius:9px}
+.message-actions{opacity:0!important;pointer-events:none}
+.message:hover .message-actions{opacity:1!important;pointer-events:auto}
+.message.own:hover .message-actions{opacity:1!important}
+.message-actions button{background:#172229}
+.chat-placeholder{background:linear-gradient(135deg,#182830,#1b3035)}
+.chat-placeholder h3{font-size:24px}
+@media(max-width:900px){.content{padding:40px 20px}.chat-layout{grid-template-columns:300px minmax(0,1fr)}}
+@media(max-width:700px){.content{padding:28px 12px}.messenger>.new-chat{width:100%}.chat-layout{height:max(360px,calc(100dvh - 280px));max-height:none;min-height:360px;grid-template-columns:1fr}.conversation-list,.chat-window{height:100%;max-height:100%}.message-actions{opacity:1!important;pointer-events:auto}.messages{padding:16px 12px}}

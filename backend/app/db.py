@@ -1,0 +1,46 @@
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from backend.app.core.config import get_settings
+
+class Base(DeclarativeBase):
+    pass
+
+def _database_url() -> str:
+    url = get_settings().database_url
+    if url.startswith("postgresql+asyncpg://"):
+        return url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+    return url
+
+engine = create_engine(_database_url(), pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+def init_db() -> None:
+    from backend.app.auth.models import User
+    from backend.app.messaging.models import Conversation, ConversationMember, ChatRequest, Message, MessageReaction, PinnedMessage
+    from backend.app.files.models import StoredFile
+    from backend.app.projects.models import Project, ProjectMember, ProjectFile
+    from backend.app.developer.models import BugReport, BugComment, BugHistory
+    from backend.app.social.models import FriendRequest, Friendship, Block
+    from backend.app.auth.security import hash_password
+    Base.metadata.create_all(bind=engine)
+    settings = get_settings()
+    if settings.owner_email and settings.owner_password:
+        with SessionLocal() as db:
+            owner = db.scalar(select(User).where(User.role == "OWNER").order_by(User.id.asc()))
+            if not owner:
+                db.add(User(username="owner", email=settings.owner_email.lower(), password_hash=hash_password(settings.owner_password), role="OWNER", email_verified=True))
+            else:
+                target_email = settings.owner_email.lower()
+                existing = db.scalar(select(User).where(User.email == target_email, User.id != owner.id))
+                if not existing:
+                    owner.email = target_email
+                    owner.password_hash = hash_password(settings.owner_password)
+                    owner.email_verified = True
+            db.commit()
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

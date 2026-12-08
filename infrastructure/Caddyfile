@@ -1,0 +1,8 @@
+{$PUBLIC_DOMAIN} {
+    encode gzip
+    reverse_proxy /api/* backend:8000
+    reverse_proxy /health* backend:8000
+    reverse_proxy /docs* backend:8000
+    reverse_proxy /openapi.json backend:8000
+    reverse_proxy frontend:5173
+}

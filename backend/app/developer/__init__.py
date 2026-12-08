@@ -1,0 +1,1 @@
+"""Minecraft developer tools domain."""
