@@ -5,6 +5,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import current_user
 from backend.app.auth.models import User
+from backend.app.files.models import StoredFile
 from backend.app.db import get_db
 from backend.app.messaging.models import Conversation, ConversationMember, Message, MessageReaction, PinnedMessage, ConversationType
 from backend.app.social.models import Block
@@ -27,7 +28,8 @@ def can_manage(db: Session, conversation_id: int, user: User) -> bool:
 def message_for(db: Session, message: Message) -> dict:
     sender = db.get(User, message.sender_id)
     reactions = db.scalars(select(MessageReaction).where(MessageReaction.message_id == message.id)).all()
-    return {"id": message.id, "conversation_id": message.conversation_id, "sender_id": message.sender_id, "sender_username": sender.username if sender else None, "body": "[Nachricht gelöscht]" if message.deleted_at else message.body, "created_at": message.created_at, "edited_at": message.edited_at, "reactions": [{"emoji": r.emoji, "user_id": r.user_id} for r in reactions], "pinned": db.scalar(select(PinnedMessage.id).where(PinnedMessage.message_id == message.id)) is not None}
+    attachment = db.get(StoredFile, message.attachment_file_id) if message.attachment_file_id else None
+    return {"id": message.id, "conversation_id": message.conversation_id, "sender_id": message.sender_id, "sender_username": sender.username if sender else None, "body": "[Nachricht gelöscht]" if message.deleted_at else message.body, "created_at": message.created_at, "edited_at": message.edited_at, "reactions": [{"emoji": r.emoji, "user_id": r.user_id} for r in reactions], "pinned": db.scalar(select(PinnedMessage.id).where(PinnedMessage.message_id == message.id)) is not None, "attachment": {"id": attachment.id, "name": attachment.original_name, "size": attachment.size, "content_type": attachment.content_type} if attachment else None}
 
 @router.get("/conversations/{conversation_id}/members")
 def list_members(conversation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):

@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, desc, select
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import current_user
 from backend.app.auth.models import User
 from backend.app.auth.security import read_session
+from backend.app.api.files import store_upload
 from backend.app.db import SessionLocal, get_db
+from backend.app.files.models import StoredFile
 from backend.app.messaging.models import ChatRequest, ChatRequestStatus, Conversation, ConversationMember, ConversationType, Message, MessageReaction, PinnedMessage
 from backend.app.social.models import Friendship
 
@@ -41,7 +43,8 @@ def chat_ready(db: Session, conversation_id: int, user_id: int) -> bool:
 def serialize_message(message: Message, db: Session) -> dict:
     sender = db.get(User, message.sender_id)
     reactions = db.scalars(select(MessageReaction).where(MessageReaction.message_id == message.id)).all()
-    return {"id": message.id, "conversation_id": message.conversation_id, "sender_id": message.sender_id, "sender_username": sender.username if sender else "unknown", "body": "[Nachricht gelöscht]" if message.deleted_at else message.body, "created_at": message.created_at, "edited_at": message.edited_at, "reactions": [{"emoji": item.emoji, "user_id": item.user_id} for item in reactions], "pinned": db.scalar(select(PinnedMessage.id).where(PinnedMessage.message_id == message.id)) is not None}
+    attachment = db.get(StoredFile, message.attachment_file_id) if message.attachment_file_id else None
+    return {"id": message.id, "conversation_id": message.conversation_id, "sender_id": message.sender_id, "sender_username": sender.username if sender else "unknown", "body": "[Nachricht gelöscht]" if message.deleted_at else message.body, "created_at": message.created_at, "edited_at": message.edited_at, "reactions": [{"emoji": item.emoji, "user_id": item.user_id} for item in reactions], "pinned": db.scalar(select(PinnedMessage.id).where(PinnedMessage.message_id == message.id)) is not None, "attachment": {"id": attachment.id, "name": attachment.original_name, "size": attachment.size, "content_type": attachment.content_type} if attachment else None}
 
 @router.post("/conversations/private/{user_id}")
 def private_conversation(user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -118,6 +121,16 @@ def messages(conversation_id: int, before_id: int | None = Query(default=None), 
 async def send_message(conversation_id: int, payload: NewMessage, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not chat_ready(db, conversation_id, user.id): raise HTTPException(403, "Der Chat ist erst nach Bestätigung durch den Empfänger verfügbar.")
     message = Message(conversation_id=conversation_id, sender_id=user.id, body=payload.body.strip())
+    db.add(message); db.commit(); db.refresh(message); result = serialize_message(message, db)
+    await manager.broadcast(conversation_id, {"type": "message", "message": result}); return result
+
+@router.post("/conversations/{conversation_id}/attachments")
+async def send_attachment(conversation_id: int, upload: UploadFile = File(...), body: str = Form(default=""), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not chat_ready(db, conversation_id, user.id): raise HTTPException(403, "Der Chat ist erst nach Bestätigung durch den Empfänger verfügbar.")
+    caption = body.strip()
+    if len(caption) > 10000: raise HTTPException(422, "Die Nachricht ist zu lang.")
+    record = await store_upload(upload, user, db)
+    message = Message(conversation_id=conversation_id, sender_id=user.id, body=caption, attachment_file_id=record.id)
     db.add(message); db.commit(); db.refresh(message); result = serialize_message(message, db)
     await manager.broadcast(conversation_id, {"type": "message", "message": result}); return result
 

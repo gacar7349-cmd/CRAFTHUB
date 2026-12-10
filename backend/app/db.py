@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from backend.app.core.config import get_settings
 
@@ -43,6 +43,11 @@ def init_db() -> None:
     from backend.app.developer.seed import seed_developer_center
     from backend.app.auth.security import hash_password
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as connection:
+        message_columns = {column["name"] for column in inspect(connection).get_columns("messages")}
+        if "attachment_file_id" not in message_columns:
+            connection.execute(text("ALTER TABLE messages ADD COLUMN attachment_file_id INTEGER REFERENCES files(id) ON DELETE SET NULL"))
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_messages_attachment_file_id ON messages (attachment_file_id)"))
     with SessionLocal() as db:
         seed_developer_center(db)
     settings = get_settings()
