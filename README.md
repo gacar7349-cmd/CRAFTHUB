@@ -1,37 +1,330 @@
-# CraftHub 0.1.0
+# CRAFT HUB
 
-CraftHub is a private collaboration platform for a Minecraft development team.
+## Release v0.1.1
 
-## Version 0.1.0
+CraftHub ist eine private Kollaborationsplattform für Minecraft- und Software-Teams. Die Anwendung verbindet sichere Teamkommunikation, Freundschaften, Projekte, Dateien, Entwickleraufgaben und kontrollierte Workspace-Runtimes in einer gemeinsamen Oberfläche.
 
-Aktueller Entwicklungsstand: FastAPI-Backend, React/Vite-Oberfläche, strukturierte Logs, PostgreSQL/SQLite-Persistenz, Argon2id-Passwörter, geschlossene Registrierung mit Verifizierung und Freigabe, Rollen `OWNER`, `ADMIN`, `DEVELOPER`, `MEMBER`, `GUEST`, Audit-Logs, Messenger, Freunde, private Dateien, Projekte, Developer Center, Benachrichtigungen und kontrollierte Code-Studio-Workspaces.
+Die Version `v0.1.1` enthält insbesondere die überarbeitete Messenger-Oberfläche, private Dateiübertragungen in Chats, gruppierte Emoji-Reaktionen, eine neu strukturierte Entwickleroberfläche und die dazugehörige Datenbankerweiterung.
 
-## Start locally
+## Funktionen
 
-Einfachster Start: Im Projektordner PowerShell öffnen und `.\start.ps1` ausführen. Das Script startet Docker Compose, falls Docker vorhanden ist. Andernfalls startet es Backend und Frontend lokal und fällt automatisch auf SQLite zurück, falls PostgreSQL auf Port 5432 nicht erreichbar ist.
+### Arbeitsbereich
 
-Backend: `cd C:\\path\\to\\CRAFTHUB; .\\.venv-crafthub\\Scripts\\Activate.ps1; pip install -r backend\\requirements-dev.txt; uvicorn backend.app.main:app --reload`
+- persönliches Dashboard mit Schnellzugriffen
+- responsive Navigation für Desktop und kleinere Bildschirme
+- getrennte Bereiche für Nachrichten, Freunde, Projekte, Dateien, Entwicklung, Verwaltung und Sicherheit
+- URL-/Hash-Navigation, sodass Bereiche direkt geöffnet und neu geladen werden können
 
-Frontend: `cd frontend; npm install; npm run dev`
+### Authentifizierung und Sicherheit
 
-Or run `docker compose up --build`.
+- geschlossene Registrierung mit E-Mail-Verifizierung und Freigabe durch `OWNER` oder `ADMIN`
+- Rollen `OWNER`, `ADMIN`, `DEVELOPER`, `MEMBER` und `GUEST`
+- sichere Session-Cookies und Sitzungsverwaltung
+- Argon2id-Passwort-Hashing
+- Login-Rate-Limiting nach Benutzerkennung und IP-Adresse
+- Passwortwechsel, Sitzungswiderruf und Beenden anderer Sitzungen
+- Audit-Protokollierung für privilegierte Aktionen
+- serverseitige Berechtigungsprüfung für alle geschützten Ressourcen
 
-The API is at `http://localhost:8000`, docs at `/docs`, and the frontend at `http://localhost:5173`.
+### Messenger
 
-See `docs/ARCHITECTURE.md` and `docs/INSTALLATION.md`.
+- private Konversationen mit Chat-Anfrage und Bestätigung
+- Live-Nachrichten über WebSockets
+- Nachrichten laden und ältere Nachrichten nachladen
+- Nachricht bearbeiten, löschen und anheften
+- Emoji-Auswahl mit gruppierten Reaktionen wie `👍²` oder `👍³`
+- private Dateiübertragung über die Büroklammer im Composer
+- optionale Beschriftung für Dateinachrichten
+- Datei-Karten mit Name, Größe und geschütztem Download
+- Datei-Zugriff nur für Mitglieder der jeweiligen Konversation
+- erlaubte Upload-Typen: JAR, ZIP, RAR, Java, JSON, YAML, TXT, Markdown, Bilder und PDF
+- maximales Datei-Limit: 10 GB
 
-## Authentication API
+### Freunde und soziale Funktionen
 
-- `POST /api/v1/auth/register` — creates a pending request.
-- `GET /api/v1/auth/verify-email?token=...` — confirms the request email.
-- `POST /api/v1/auth/login` and `POST /api/v1/auth/logout` — secure session cookie flow.
-- `GET /api/v1/admin/registrations` — Owner/Admin-only request list.
-- `POST /api/v1/admin/registrations/{id}/approve` or `/reject` — Owner/Admin decision.
-- `GET /api/v1/admin/users` — Benutzerverwaltung für Owner/Admin.
-- `PATCH /api/v1/admin/users/{id}/role` — Rollenänderung mit Owner-Schutz.
-- `PATCH /api/v1/admin/users/{id}/status` — Account sperren/aktivieren.
-- `GET /api/v1/admin/audit-logs` — protokollierte privilegierte Aktionen.
+- Benutzer suchen
+- Freundschaftsanfragen senden, annehmen und ablehnen
+- Freundesliste verwalten
+- Benutzer blockieren und Blockierungen aufheben
+- direkte Nachricht aus dem Freundebereich öffnen
 
-Rollenregeln: `OWNER` hat vollständige Kontrolle. `ADMIN` verwaltet Nutzer und Anfragen, darf aber keine Owner-/Admin-Rollen vergeben oder verändern. `DEVELOPER`, `MEMBER` und `GUEST` erhalten keine Admin-Endpunkte. Der letzte Owner kann nicht entfernt werden.
+### Projekte und Dateien
 
-For local development set `OWNER_EMAIL`, `OWNER_PASSWORD`, and a strong `SECRET_KEY` in `.env`. The Owner is created automatically on startup only when both Owner variables are present. In production, inject these values through a secret manager.
+- private Projekte anlegen
+- Projekteinladungen und Projektmitgliedschaften verwalten
+- Projektrollen für Mitglieder setzen
+- persönliche Dateien hochladen, herunterladen und löschen
+- Dateien an Projekte anhängen
+- Dateien bleiben standardmäßig privat und sind nicht öffentlich gelistet
+
+### Entwicklerbereich
+
+- Fehlerberichte mit Status, Kommentaren und Verlauf
+- Code-Studio-Workspaces anfordern und verwalten
+- Entwicklerprofil mit Bio, Zeitzone, GitHub-Benutzername und Verfügbarkeit
+- Skills beantragen und bestätigte Skills anzeigen
+- Aufgaben erstellen, filtern, zuweisen und bearbeiten
+- Aufgaben zur Prüfung einreichen
+- Review- und Freigabe-Workflow für berechtigte Rollen
+- individuelle Berechtigungen und Developer-Audit für `OWNER`
+- übersichtliche Tabs statt einer langen, unübersichtlichen Inhaltsliste
+
+### Runtime-Sicherheit
+
+Code Studio ist standardmäßig deaktiviert. Ein Workspace darf erst als bereit gelten, wenn ein separater Runtime-Provider einen authentifizierten Worker-Handshake, Isolation und ein Gateway nachweist. Docker allein wird nicht als ausreichende Sandbox betrachtet.
+
+Die wichtigsten Schutzmechanismen sind:
+
+- separater Worker-Secret-Handshake mit HMAC
+- kurzlebige Worker-Sessions und Lease-Tokens
+- keine frei wählbaren Runtime-URLs aus dem Browser
+- keine Host-Mounts oder Docker-Socket-Nutzung in der vorgesehenen Sandbox
+- Weiterleitung nur über den authentifizierten Workspace-Gateway-Pfad
+- Standardwert `WORKSPACE_RUNTIME_PROVIDER=disabled`
+
+Details stehen in [docs/WORKSPACE_RUNTIME.md](docs/WORKSPACE_RUNTIME.md).
+
+## Technischer Aufbau
+
+```
+CRAFT HUB
+├── backend/              FastAPI-API, Auth, Datenmodelle und Services
+│   ├── app/api/          versionierte REST- und WebSocket-Endpunkte
+│   ├── app/auth/         Benutzer, Rollen, Sessions und Sicherheit
+│   ├── app/messaging/    Konversationen, Nachrichten und Reaktionen
+│   ├── app/files/        private Dateiablage
+│   ├── app/developer/    Developer Center und Runtime-Unterstützung
+│   ├── app/projects/     Projekte und Mitgliedschaften
+│   └── tests/            Backend-Tests
+├── frontend/             React-/TypeScript-/Vite-Oberfläche
+├── infrastructure/       Caddy-Reverse-Proxy
+├── docs/                 Installation, Architektur und Deployment
+├── docker-compose.yml    PostgreSQL, Redis, Backend und Frontend
+└── .env.example          sichere Konfigurationsvorlage ohne echte Secrets
+```
+
+### Stack
+
+- Python 3.12
+- FastAPI und Uvicorn
+- Pydantic Settings
+- SQLAlchemy 2 und Alembic
+- PostgreSQL als Produktionsdatenbank
+- SQLite als lokaler Fallback
+- Redis für flüchtige Koordination und Cache-Anwendungsfälle
+- React, TypeScript und Vite
+- Caddy als Reverse Proxy und TLS-Terminierung
+- Argon2id und HttpOnly-Session-Cookies
+
+## Voraussetzungen
+
+Für den empfohlenen lokalen Betrieb:
+
+- Windows, Linux oder macOS
+- Docker Desktop mit Docker Compose
+- mindestens ein freier Port `80` und `443` für den Caddy-Zugriff
+
+Für den lokalen Fallback ohne Docker zusätzlich:
+
+- Python 3.12
+- Node.js und npm
+- optional PostgreSQL und Redis
+
+## Schnellstart mit Docker
+
+1. Repository klonen und in den Projektordner wechseln:
+
+```
+git clone https://github.com/gacar7349-cmd/CRAFTHUB.git
+cd CRAFTHUB
+```
+
+2. Beispielkonfiguration kopieren:
+
+```
+Copy-Item .env.example .env
+```
+
+3. In `.env` mindestens `SECRET_KEY`, `OWNER_EMAIL` und `OWNER_PASSWORD` ändern. Für eine lokale Demo dürfen die Datenbank- und Redis-Werte aus `.env.example` verwendet werden.
+
+4. Dienste starten:
+
+```
+docker compose up --build
+```
+
+5. Anwendung öffnen:
+
+- Weboberfläche: [http://localhost](http://localhost)
+- API-Dokumentation: [http://localhost/docs](http://localhost/docs)
+- OpenAPI-Schema: [http://localhost/openapi.json](http://localhost/openapi.json)
+- Liveness: [http://localhost/health/live](http://localhost/health/live)
+- Readiness: [http://localhost/health/ready](http://localhost/health/ready)
+- API-Metadaten: [http://localhost/api/v1/meta](http://localhost/api/v1/meta)
+
+Status prüfen:
+
+```
+docker compose ps
+docker compose logs -f backend
+```
+
+Auf Windows kann alternativ `.\start.ps1` verwendet werden. Das Script startet Docker Compose, wenn Docker verfügbar ist. Andernfalls startet es Backend und Frontend lokal und verwendet SQLite, wenn PostgreSQL auf Port `5432` nicht erreichbar ist.
+
+## Lokale Entwicklung ohne Docker
+
+### Backend
+
+```
+./.venv-crafthub/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
+./.venv-crafthub/Scripts/python.exe -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Wenn die virtuelle Umgebung noch nicht existiert:
+
+```
+py -3.12 -m venv .venv-crafthub
+./.venv-crafthub/Scripts/Activate.ps1
+python -m pip install -r backend/requirements-dev.txt
+```
+
+### Frontend
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Das Vite-Frontend ist dann unter [http://localhost:5173](http://localhost:5173) erreichbar. Die API-Adresse kann über `VITE_API_URL` gesetzt werden; standardmäßig verwendet das Frontend relative API-Pfade.
+
+## Konfiguration
+
+`.env.example` ist absichtlich nur eine Vorlage. Niemals echte Secrets in Git committen.
+
+| Variable | Zweck |
+| --- | --- |
+| `APP_NAME` | Name der API-Anwendung |
+| `ENVIRONMENT` | Umgebung, z. B. `development` oder `production` |
+| `LOG_LEVEL` | Log-Level |
+| `LOG_DIR` | Verzeichnis für strukturierte Logs |
+| `STORAGE_DIR` | lokales Upload-Verzeichnis |
+| `SECRET_KEY` | Signierung von Sessions; in Produktion zufällig und lang setzen |
+| `DATABASE_URL` | PostgreSQL- oder SQLite-Verbindung |
+| `REDIS_URL` | Redis-Verbindung |
+| `ALLOWED_ORIGINS` | erlaubte Browser-Ursprünge, kommasepariert |
+| `OWNER_EMAIL` | initiale Owner-E-Mail |
+| `OWNER_PASSWORD` | initiales Owner-Passwort |
+| `PUBLIC_DOMAIN` | Domain für Caddy und TLS |
+| `WORKSPACE_RUNTIME_PROVIDER` | standardmäßig `disabled` |
+| `WORKSPACE_RUNTIME_REQUIRE_ISOLATION` | Isolation für Workspaces erzwingen |
+| `WORKSPACE_RUNTIME_WORKER_SECRET` | separates Secret für Runtime-Worker |
+| `WORKSPACE_RUNTIME_GATEWAY_ORIGIN` | freigegebene Gateway-Herkunft |
+| `WORKSPACE_RUNTIME_GATEWAY_READY` | Gateway-Bereitschaft |
+| `WORKSPACE_RUNTIME_ALLOWED_HOSTS` | erlaubte interne Runtime-Hosts |
+
+Der initiale Owner wird beim Start nur angelegt oder aktualisiert, wenn `OWNER_EMAIL` und `OWNER_PASSWORD` gesetzt sind. Nach dem ersten Start das Passwort nicht in einer Beispielkonfiguration belassen.
+
+## Datenbank und Migrationen
+
+CraftHub initialisiert die Tabellen beim Start additiv über `Base.metadata.create_all`. Für bestehende Datenbanken wird die Spalte `messages.attachment_file_id` für private Chat-Dateien beim Start nachgerüstet.
+
+Versionierte Alembic-Dateien liegen unter `backend/alembic/versions/`:
+
+- `0001_baseline`: bestehendes Schema als Migrationsbasis
+- `0002_message_attachments`: Zuordnung von Dateien zu Chatnachrichten
+
+Für kontrollierte Produktionsmigrationen:
+
+```
+./.venv-crafthub/Scripts/python.exe -m alembic -c backend/alembic.ini upgrade head
+```
+
+Bestehende Datenbanken, die vor Alembic angelegt wurden, müssen einmalig auf `0001_baseline` gestempelt werden. Vor produktiven Migrationen immer ein getestetes Backup erstellen.
+
+## Tests und Checks
+
+Backend-Tests:
+
+```
+./.venv-crafthub/Scripts/python.exe -m pytest -q
+```
+
+Frontend-Build:
+
+```
+cd frontend
+npm run build
+```
+
+Zusätzliche schnelle Prüfungen:
+
+```
+git diff --check
+docker compose config
+```
+
+## Wichtige API-Bereiche
+
+Alle REST-Endpunkte verwenden den Präfix `/api/v1`.
+
+- `/auth` — Registrierung, Verifizierung, Login, Logout, Passwort und Sessions
+- `/dashboard` — Dashboard-Zusammenfassung
+- `/conversations` — private Chats, Gruppen, Nachrichten, Chat-Anfragen und WebSockets
+- `/conversations/{id}/attachments` — private Datei als Chatnachricht senden
+- `/files` — persönliche Dateien und geschützte Downloads
+- `/social` — Benutzer, Freunde und Blockierungen
+- `/projects` — Projekte, Einladungen, Mitglieder und Projektdateien
+- `/developer` — Fehlerberichte
+- `/developer-center` — Profile, Skills, Aufgaben, Reviews und Berechtigungen
+- `/workspaces` — Workspaces, Runtime-Gate und Gateway-Sessions
+- `/notifications` — Benachrichtigungen
+- `/security` — Sicherheitsübersicht, Checks und Audit
+- `/health` — Health-Endpunkte
+- `/api/v1/meta` — Release-Metadaten
+
+Geschützte Daten werden serverseitig autorisiert. Eine im Frontend ausgeblendete Funktion ist keine Sicherheitsgrenze.
+
+## Sicherheit und Produktionshinweise
+
+Die lokale Docker-Konfiguration ist für Entwicklung und Pilotbetrieb gedacht. Vor einem öffentlichen Betrieb sind mindestens folgende Punkte erforderlich:
+
+- echte, zufällige Secrets über Secret Manager setzen
+- TLS und Domain konfigurieren
+- SMTP für produktive E-Mail-Verifizierung anschließen
+- MFA für Administratoren ergänzen
+- persistenten und verschlüsselten Dateispeicher einrichten
+- Malware-/Content-Scanning für Uploads einrichten
+- Backups und getestete Wiederherstellung planen
+- Datenbank und Redis nicht öffentlich veröffentlichen
+- Rate-Limits, Monitoring und Restore-Tests prüfen
+- Runtime-Provider und Sandbox unabhängig sicherheitstechnisch testen
+
+In der aktuellen Compose-Datei werden PostgreSQL, Redis und Caddy persistent verwaltet. Der lokale Upload-Speicher des Backends sollte für einen produktiven Betrieb zusätzlich als persistent volume oder S3-kompatibler Speicher konfiguriert werden.
+
+Weitere Hinweise:
+
+- [Installation](docs/INSTALLATION.md)
+- [Architektur und Roadmap](docs/ARCHITECTURE.md)
+- [Öffentlicher Betrieb](docs/PUBLIC_DEPLOYMENT.md)
+- [Workspace Runtime](docs/WORKSPACE_RUNTIME.md)
+- [Migrationsgrundlage](backend/MIGRATIONS.md)
+
+## Release v0.1.1
+
+Der Release umfasst:
+
+- neue Messenger-Komposition mit eigener Chat-Arbeitsfläche
+- Symbolaktionen für Bearbeiten, Anheften und Löschen
+- zentralen Emoji-Picker und zusammengefasste Reaktionen
+- private Dateiübertragung innerhalb einer Konversation
+- geschützte Datei-Downloads für Chatmitglieder
+- überarbeitete Chatliste, Nachrichtenblasen, Composer und Responsive-Layout
+- Entwicklerbereich mit Übersicht, Bereichs-Tabs und kompaktem Review-Workflow
+- neue additive Datenbankspalte für Nachrichtenanhänge
+- Schutz gegen versehentliches Committen weiterer `.env`-Varianten
+- Release-Metadaten auf `0.1.1` synchronisiert
+
+## Lizenz
+
+Für dieses Repository ist in `v0.1.1` keine separate Lizenzdatei hinterlegt. Vor einer öffentlichen Weitergabe sollte eine passende Lizenz ergänzt werden.
