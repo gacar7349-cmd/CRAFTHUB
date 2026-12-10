@@ -1,0 +1,63 @@
+PROPRIETÄRE PROJEKTLIZENZ – CRAFTHUB
+
+Copyright © 2026 Ahmet / GitHub: gacar7349-cmd
+Alle Rechte vorbehalten.
+
+1. Geltungsbereich
+
+Diese Lizenz gilt für den eigenen Quellcode, die eigene Dokumentation, die eigenen Designs, Benutzeroberflächen, Konfigurationen, Datenbankschemata, Skripte und sonstigen Inhalte des CRAFTHUB-Projekts (zusammen „Projektmaterial“), soweit diese Inhalte dem oben genannten Rechteinhaber gehören.
+
+Das Projekt ist proprietär und nicht als Open-Source-Software freigegeben. Die Veröffentlichung auf GitHub, die öffentliche Einsichtnahme, die Versionshistorie, ein GitHub-Fork oder die technische Möglichkeit zum Klonen begründen keine Nutzungslizenz.
+
+2. Keine automatische Nutzungserlaubnis
+
+Es wird keinerlei allgemeine, kostenlose oder stillschweigende Lizenz erteilt. Jede Nutzung des Projektmaterials erfordert vor Beginn der Nutzung eine vorherige schriftliche Erlaubnis des Rechteinhabers.
+
+Ohne eine solche Erlaubnis sind insbesondere nicht gestattet:
+
+- die Nutzung, Ausführung, Installation oder Bereitstellung des Projekts oder wesentlicher Teile davon;
+- das Kopieren, Klonen, Herunterladen oder sonstige Vervielfältigen über die technisch unvermeidbare Betrachtung der öffentlichen Repository-Seite hinaus;
+- das Ändern, Bearbeiten, Übersetzen, Anpassen, Erweitern oder Erstellen abgeleiteter Werke;
+- das Veröffentlichen, öffentliche Zugänglichmachen, Hosten, Spiegeln oder Weitergeben;
+- das Verkaufen, Vermieten, Unterlizenzieren, Übertragen oder anderweitige kommerzielle Verwerten;
+- die Integration in andere Software, Produkte, Dienste, Webseiten oder Plattformen;
+- die Nutzung für Schulungen, Demos, Benchmarks, Forschung, Tests oder interne Geschäftszwecke;
+- das Entfernen oder Verändern von Urheberrechts-, Lizenz- oder Herkunftshinweisen;
+- die Umgehung technischer, organisatorischer oder lizenzbezogener Zugriffsbeschränkungen;
+- die Dekompilierung, Rückübersetzung oder sonstige Analyse, soweit eine solche Beschränkung nicht durch zwingendes Recht ausgeschlossen ist.
+
+Die Aufzählung ist nicht abschließend. Maßgeblich ist, dass jede Form der Nutzung vorher ausdrücklich genehmigt werden muss.
+
+3. Erlaubnisverfahren
+
+Eine Erlaubnis muss vor der betreffenden Nutzung in Textform erteilt werden, beispielsweise über eine eindeutig zuordenbare Nachricht des Rechteinhabers über das GitHub-Konto gacar7349-cmd. Eine Anfrage, ein Pull Request, ein Issue, ein Fork oder eine sonstige Kontaktaufnahme stellt selbst noch keine Erlaubnis dar.
+
+Eine Erlaubnis gilt nur für den darin ausdrücklich beschriebenen Umfang. Sie kann insbesondere auf bestimmte Personen, Versionen, Dateien, Nutzungsarten, Laufzeiten, Gebiete oder Zwecke beschränkt sein. Eine nicht ausdrücklich erlaubte Nutzung bleibt untersagt.
+
+4. Gesetzliche Ausnahmen
+
+Diese Lizenz schließt keine zwingenden gesetzlichen Rechte oder Ausnahmen aus, die nach dem jeweils anwendbaren Recht nicht wirksam ausgeschlossen oder beschränkt werden können. Soweit eine gesetzliche Ausnahme greift, ist sie nur in ihrem gesetzlichen Umfang zulässig und begründet keine weitergehende Lizenz.
+
+5. Inhalte und Rechte Dritter
+
+Diese Lizenz erstreckt sich nicht auf Inhalte, Bibliotheken, Frameworks, Schriftarten, Symbole, Marken, Bilder, Codebestandteile oder sonstige Materialien Dritter. Für solche Bestandteile gelten ausschließlich deren jeweilige Lizenz- oder Nutzungsbedingungen. Die erforderliche Prüfung und Einhaltung dieser Bedingungen liegt bei der nutzenden Person.
+
+Ebenfalls nicht umfasst sind Inhalte, die Nutzerinnen oder Nutzer über CraftHub einstellen oder übertragen. Für solche Inhalte müssen die jeweiligen Rechte und Einwilligungen separat geklärt werden.
+
+6. Keine Gewährung weiterer Rechte
+
+Durch diese Datei werden keine Markenrechte, Patentrechte, Geschäftsgeheimnisse, Persönlichkeitsrechte oder sonstigen Rechte eingeräumt. Die Bezeichnung CRAFTHUB sowie zugehörige Namen, Logos und Kennzeichen dürfen ohne vorherige schriftliche Zustimmung nicht zur Kennzeichnung eigener Angebote verwendet werden.
+
+7. Keine Gewährleistung
+
+Das Projektmaterial wird, soweit gesetzlich zulässig, ohne Gewährleistung und ohne Zusicherung einer bestimmten Eignung, Verfügbarkeit, Fehlerfreiheit oder Sicherheit bereitgestellt. Eine schriftliche Nutzungserlaubnis ändert daran nur etwas, wenn dies ausdrücklich vereinbart wurde.
+
+8. Rechtevorbehalt und Folgen unbefugter Nutzung
+
+Alle nicht ausdrücklich erlaubten Rechte bleiben beim Rechteinhaber. Eine unbefugte Nutzung kann insbesondere Unterlassungs-, Auskunfts-, Beseitigungs-, Herausgabe-, Schadensersatz- oder sonstige Ansprüche nach dem anwendbaren Recht auslösen.
+
+9. Kontakt und verbindliche Fassung
+
+Anfragen zu einer Nutzungserlaubnis sind an den Rechteinhaber über das GitHub-Konto https://github.com/gacar7349-cmd zu richten. Nur eine ausdrücklich erteilte schriftliche Erlaubnis ist verbindlich. Änderungen dieser Lizenz gelten nur, wenn sie vom Rechteinhaber veröffentlicht oder schriftlich bestätigt wurden.
+
+Diese Lizenz ist Bestandteil jeder veröffentlichten CRAFTHUB-Version, in der diese LICENSE-Datei enthalten ist.
