@@ -20,6 +20,20 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
 
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    password_confirmation: str
+
+    @model_validator(mode="after")
+    def validate_password_change(self):
+        if self.new_password != self.password_confirmation:
+            raise ValueError("Passwörter stimmen nicht überein.")
+        if self.current_password == self.new_password:
+            raise ValueError("Das neue Passwort muss sich vom aktuellen unterscheiden.")
+        return self
+
 class RegistrationResponse(BaseModel):
     id: int
     status: str

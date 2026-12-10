@@ -1,11 +1,12 @@
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import admin_user
-from backend.app.auth.models import AuditLog, RegistrationRequest, Role, User
+from backend.app.auth.models import AuditLog, RegistrationRequest, Role, User, UserSession
 from backend.app.db import get_db
 from backend.app.core.config import get_settings
 from backend.app.developer.models import BugComment, BugHistory, BugReport
@@ -28,9 +29,40 @@ def audit(db: Session, actor: User, action: str, target: User, details: dict) ->
 def as_user(user: User) -> dict:
     return {"id": user.id, "username": user.username, "email": user.email, "role": user.role, "is_active": user.is_active, "email_verified": user.email_verified, "created_at": user.created_at}
 
+
+def ensure_session_management_allowed(admin: User, target: User) -> None:
+    if admin.role != Role.OWNER.value and target.role in {Role.OWNER.value, Role.ADMIN.value}:
+        raise HTTPException(403, "Nur der Owner darf Owner- oder Admin-Sessions verwalten.")
+
 @router.get("/users")
 def list_users(_: User = Depends(admin_user), db: Session = Depends(get_db)):
     return [as_user(user) for user in db.scalars(select(User).order_by(User.created_at.desc())).all()]
+
+
+@router.get("/users/{user_id}/sessions")
+def list_user_sessions(user_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if not target:
+        raise HTTPException(404, "Benutzer nicht gefunden.")
+    ensure_session_management_allowed(admin, target)
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(select(UserSession).where(UserSession.user_id == target.id, UserSession.revoked_at.is_(None)).order_by(UserSession.last_seen_at.desc())).all()
+    active = [row for row in rows if (row.expires_at.replace(tzinfo=timezone.utc) if row.expires_at.tzinfo is None else row.expires_at) > now]
+    return [{"id": row.id, "user_id": target.id, "username": target.username, "ip_address": row.ip_address, "user_agent": row.user_agent, "created_at": row.created_at, "last_seen_at": row.last_seen_at, "expires_at": row.expires_at} for row in active]
+
+
+@router.delete("/users/{user_id}/sessions/{session_id}", status_code=204)
+def revoke_user_session(user_id: int, session_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if not target:
+        raise HTTPException(404, "Benutzer nicht gefunden.")
+    ensure_session_management_allowed(admin, target)
+    session = db.get(UserSession, session_id)
+    if not session or session.user_id != target.id or session.revoked_at is not None:
+        raise HTTPException(404, "Session nicht gefunden.")
+    session.revoked_at = datetime.now(timezone.utc)
+    audit(db, admin, "USER_SESSION_REVOKED", target, {"session_id": session_id})
+    db.commit()
 
 @router.patch("/users/{user_id}/role")
 def change_role(user_id: int, payload: RoleUpdate, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
@@ -70,6 +102,7 @@ def delete_user(user_id: int, admin: User = Depends(admin_user), db: Session = D
     # Audit-Eintrag bleibt erhalten, aber ohne Fremdschlüssel auf den gelöschten Nutzer.
     audit(db, admin, "USER_DELETED", target, {"deletion": "permanent"})
     db.flush()
+    db.execute(delete(UserSession).where(UserSession.user_id == target.id))
 
     project_ids = [row[0] for row in db.execute(select(Project.id).where(Project.owner_id == target.id)).all()]
     bug_ids = [row[0] for row in db.execute(select(BugReport.id).where((BugReport.reporter_id == target.id) | BugReport.project_id.in_(project_ids or [-1]))).all()]

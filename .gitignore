@@ -12,3 +12,11 @@ logs/
 .env
 *.sqlite3
 *.db
+*.db-*
+*.test-backup
+.idea/
+frontend/tsconfig.tsbuildinfo
+config.json
+TEST
+start_program_online
+test-*.css

@@ -15,7 +15,11 @@ from backend.app.api.messaging import router as messaging_router
 from backend.app.api.files import router as files_router
 from backend.app.api.projects import router as projects_router
 from backend.app.api.developer import router as developer_router
+from backend.app.api.developer_center import router as developer_center_router
 from backend.app.api.social import router as social_router
+from backend.app.notifications.api import router as notifications_router
+from backend.app.api.security import router as security_router
+from backend.app.api.workspaces import gateway_router as workspace_gateway_router, router as workspaces_router
 from backend.app.api.messaging_extra import router as messaging_extra_router
 from backend.app.api.health import router as health_router
 from backend.app.api.meta import router as meta_router
@@ -34,8 +38,8 @@ async def lifespan(_: FastAPI):
     yield
     logger.info("Backend stopping", extra={"component": "SYSTEM", "event": "shutdown"})
 
-app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH"], allow_headers=["*"])
+app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 app.include_router(health_router)
 app.include_router(meta_router)
 app.include_router(auth_router)
@@ -46,7 +50,12 @@ app.include_router(messaging_router)
 app.include_router(files_router)
 app.include_router(projects_router)
 app.include_router(developer_router)
+app.include_router(developer_center_router)
 app.include_router(social_router)
+app.include_router(notifications_router)
+app.include_router(security_router)
+app.include_router(workspaces_router)
+app.include_router(workspace_gateway_router)
 app.include_router(messaging_extra_router)
 
 if __name__ == "__main__":

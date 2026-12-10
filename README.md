@@ -1,16 +1,16 @@
-# CraftHub
+# CraftHub 0.1.0
 
 CraftHub is a private collaboration platform for a Minecraft development team.
 
-## Current status
+## Version 0.1.0
 
-Phase 1 foundation plus authentication and role-based user administration: FastAPI backend, React/Vite shell, structured rotating logs, health endpoints, PostgreSQL/SQLite persistence, Argon2id passwords, closed registration, email-verification state, 24-hour expiry, sessions, protected Owner/Admin approval endpoints, roles `OWNER`, `ADMIN`, `DEVELOPER`, `MEMBER`, `GUEST`, and audit logs. Messaging, files, projects, Guardian, and backups remain planned phases and are not simulated here.
+Aktueller Entwicklungsstand: FastAPI-Backend, React/Vite-Oberfläche, strukturierte Logs, PostgreSQL/SQLite-Persistenz, Argon2id-Passwörter, geschlossene Registrierung mit Verifizierung und Freigabe, Rollen `OWNER`, `ADMIN`, `DEVELOPER`, `MEMBER`, `GUEST`, Audit-Logs, Messenger, Freunde, private Dateien, Projekte, Developer Center, Benachrichtigungen und kontrollierte Code-Studio-Workspaces.
 
 ## Start locally
 
 Einfachster Start: Im Projektordner PowerShell öffnen und `.\start.ps1` ausführen. Das Script startet Docker Compose, falls Docker vorhanden ist. Andernfalls startet es Backend und Frontend lokal und fällt automatisch auf SQLite zurück, falls PostgreSQL auf Port 5432 nicht erreichbar ist.
 
-Backend: `cd C:\\Users\\Ahmet\\PycharmProjects\\CRAFTHUB; .\\.venv-crafthub\\Scripts\\Activate.ps1; pip install -r backend\\requirements-dev.txt; uvicorn backend.app.main:app --reload`
+Backend: `cd C:\\path\\to\\CRAFTHUB; .\\.venv-crafthub\\Scripts\\Activate.ps1; pip install -r backend\\requirements-dev.txt; uvicorn backend.app.main:app --reload`
 
 Frontend: `cd frontend; npm install; npm run dev`
 

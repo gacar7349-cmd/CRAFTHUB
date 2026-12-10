@@ -17,6 +17,16 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:5173"
     owner_email: str | None = None
     owner_password: str | None = None
+    workspace_runtime_provider: str = "disabled"
+    workspace_runtime_require_isolation: bool = True
+    workspace_runtime_gateway_origin: str | None = None
+    workspace_runtime_gateway_ready: bool = False
+    workspace_runtime_allowed_hosts: str = "host.docker.internal"
+    workspace_runtime_worker_secret: str | None = None
+    workspace_runtime_handshake_ttl_seconds: int = 120
+    workspace_runtime_session_ttl_seconds: int = 900
+    workspace_runtime_request_skew_seconds: int = 60
+    workspace_runtime_isolation_attested: bool = False
     model_config = SettingsConfigDict(env_file=(PROJECT_ROOT / ".env", PROJECT_ROOT / "backend" / ".env"), env_file_encoding="utf-8", extra="ignore")
 
     @property

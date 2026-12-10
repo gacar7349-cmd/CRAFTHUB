@@ -1,0 +1,10 @@
+FROM crafthub-backend:latest
+
+USER root
+
+# Der Worker muss nur die vom Provisioner erzeugten, mit Labels geschützten
+# Runtime-Container verwalten. Es werden weder Projektdateien noch der Host-
+# Dateibaum in dieses Image kopiert.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends docker.io docker-cli ca-certificates \
+    && rm -rf /var/lib/apt/lists/*

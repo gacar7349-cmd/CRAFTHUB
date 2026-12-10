@@ -18,11 +18,33 @@ def init_db() -> None:
     from backend.app.auth.models import User
     from backend.app.messaging.models import Conversation, ConversationMember, ChatRequest, Message, MessageReaction, PinnedMessage
     from backend.app.files.models import StoredFile
-    from backend.app.projects.models import Project, ProjectMember, ProjectFile
+    from backend.app.projects.models import Project, ProjectMember, ProjectFile, ProjectInvitation
     from backend.app.developer.models import BugReport, BugComment, BugHistory
+    from backend.app.developer.center_models import (
+        DeveloperProfile,
+        DeveloperSkill,
+        DeveloperTask,
+        PermissionDefinition,
+        Skill,
+        SkillCategory,
+        SkillRequest,
+        TaskComment,
+        TaskHistory,
+        TaskApproval,
+        TaskAssignment,
+        UserPermissionGrant,
+        Workspace,
+        WorkspaceAccessGrant,
+        RuntimeWorker,
+        RuntimeWorkspaceLease,
+    )
     from backend.app.social.models import FriendRequest, Friendship, Block
+    from backend.app.notifications.models import Notification
+    from backend.app.developer.seed import seed_developer_center
     from backend.app.auth.security import hash_password
     Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_developer_center(db)
     settings = get_settings()
     if settings.owner_email and settings.owner_password:
         with SessionLocal() as db:
