@@ -2,9 +2,18 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
 
-if (Get-Command docker -ErrorAction SilentlyContinue) {
+$docker = (Get-Command docker -ErrorAction SilentlyContinue).Source
+if (-not $docker) {
+    $dockerCandidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\DockerDesktop\resources\bin\docker.exe"),
+        (Join-Path $env:ProgramFiles "Docker\Docker\resources\bin\docker.exe")
+    )
+    $docker = $dockerCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
+
+if ($docker) {
     Write-Host "Starte CraftHub mit Docker Compose..." -ForegroundColor Cyan
-    docker compose up --build
+    & $docker compose up --build
     exit $LASTEXITCODE
 }
 
@@ -24,8 +33,8 @@ if ($backendListening) {
     if ($postgresReady) {
         $backendCommand = "Set-Location '$projectRoot'; & '$python' -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000"
     } else {
-        Write-Host "PostgreSQL nicht erreichbar. Verwende lokale SQLite-Testdatenbank." -ForegroundColor Yellow
-        $backendCommand = "Set-Location '$projectRoot'; `$env:DATABASE_URL='sqlite:///./crafthub.db'; & '$python' -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000"
+        Write-Host "PostgreSQL nicht erreichbar. Verwende ausdrücklich die lokale SQLite-Testdatenbank crafthub.local.db." -ForegroundColor Yellow
+        $backendCommand = "Set-Location '$projectRoot'; `$env:DATABASE_URL='sqlite:///./crafthub.local.db'; & '$python' -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000"
     }
     Start-Process powershell -ArgumentList @("-NoExit", "-Command", $backendCommand)
 }

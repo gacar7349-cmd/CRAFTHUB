@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import current_user
+from backend.app.auth.age import is_adult_age_group, is_minor_age_group, requires_parent_contact_review, requires_parental_consent
 from backend.app.auth.models import AuditLog, User
 from backend.app.db import get_db
 from backend.app.files.models import StoredFile
@@ -63,14 +64,14 @@ def require_project_admin(project: Project | None, role: ProjectRole | None) -> 
 
 def serialize_member(db: Session, member: ProjectMember) -> dict:
     user = db.get(User, member.user_id)
-    return {"user_id": member.user_id, "username": user.username if user else None, "email": user.email if user else None, "user_role": user.role if user else None, "project_role": member.role.value, "is_active": user.is_active if user else False, "created_at": member.created_at}
+    return {"user_id": member.user_id, "username": user.username if user else None, "project_role": member.role.value, "created_at": member.created_at}
 
 
 def serialize_invitation(db: Session, invitation: ProjectInvitation) -> dict:
     project = db.get(Project, invitation.project_id)
     inviter = db.get(User, invitation.inviter_id)
     invitee = db.get(User, invitation.invitee_id)
-    return {"id": invitation.id, "project_id": invitation.project_id, "project_name": project.name if project else None, "inviter_id": invitation.inviter_id, "inviter_username": inviter.username if inviter else None, "invitee_id": invitation.invitee_id, "invitee_username": invitee.username if invitee else None, "role": invitation.role.value, "status": invitation.status.value, "created_at": invitation.created_at, "responded_at": invitation.responded_at}
+    return {"id": invitation.id, "project_id": invitation.project_id, "project_name": project.name if project else None, "inviter_id": invitation.inviter_id, "inviter_username": inviter.username if inviter else None, "invitee_id": invitation.invitee_id, "invitee_username": invitee.username if invitee else None, "role": invitation.role.value, "status": invitation.status.value, "parent_review_status": invitation.parent_review_status, "parent_review_pending": invitation.parent_review_status == "PENDING", "created_at": invitation.created_at, "responded_at": invitation.responded_at}
 
 @router.post("", status_code=201)
 def create_project(payload: ProjectCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -99,6 +100,11 @@ def accept_invitation(invitation_id: int, user: User = Depends(current_user), db
     invitation = db.get(ProjectInvitation, invitation_id)
     if not invitation or invitation.invitee_id != user.id: raise HTTPException(404, "Einladung nicht gefunden.")
     if invitation.status != ProjectInvitationStatus.PENDING: raise HTTPException(409, "Diese Einladung wurde bereits bearbeitet.")
+    inviter = db.get(User, invitation.inviter_id)
+    if not inviter: raise HTTPException(409, "Der Einladende ist nicht mehr verfügbar.")
+    if is_adult_age_group(inviter.age_group) and is_minor_age_group(user.age_group) and not requires_parental_consent(user.age_group): raise HTTPException(403, "Erwachsene dürfen 16- bis 17-Jährige nicht direkt in Projekte aufnehmen.")
+    if requires_parent_contact_review(inviter.age_group, user.age_group) and invitation.parent_review_status != "APPROVED": raise HTTPException(409, "Diese Projekteinladung wartet zuerst auf die Elternfreigabe.")
+    if requires_parental_consent(user.age_group) and not user.parental_consent_verified: raise HTTPException(403, "Die Elternfreigabe muss zuerst bestätigt werden.")
     if db.scalar(select(ProjectMember.id).where(and_(ProjectMember.project_id == invitation.project_id, ProjectMember.user_id == user.id))): raise HTTPException(409, "Du bist bereits Projektmitglied.")
     invitation.status = ProjectInvitationStatus.ACCEPTED
     invitation.responded_at = datetime.now(timezone.utc)
@@ -143,15 +149,26 @@ def update_project(project_id: int, payload: ProjectUpdate, user: User = Depends
 def add_member(project_id: int, payload: MemberUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     project = db.get(Project, project_id); role = project_role(db, project_id, user.id)
     require_project_admin(project, role)
-    target = db.get(User, payload.user_id)
-    if not target or not target.is_active: raise HTTPException(404, "Benutzer nicht gefunden oder deaktiviert.")
-    if db.scalar(select(ProjectMember.id).where(and_(ProjectMember.project_id == project_id, ProjectMember.user_id == payload.user_id))): raise HTTPException(409, "Benutzer ist bereits Projektmitglied.")
-    if payload.role == ProjectRole.OWNER: raise HTTPException(403, "Es gibt genau einen Projekt-Owner.")
-    db.add(ProjectMember(project_id=project_id, user_id=payload.user_id, role=payload.role))
+    if payload.role == ProjectRole.OWNER or payload.user_id == project.owner_id:
+        raise HTTPException(403, "Es gibt genau einen Projekt-Owner.")
+    invitee = db.get(User, payload.user_id)
+    if not invitee or not invitee.is_active:
+        raise HTTPException(404, "Benutzer nicht gefunden oder deaktiviert.")
+    if requires_parental_consent(user.age_group) and not user.parental_consent_verified:
+        raise HTTPException(403, "Die Elternfreigabe muss zuerst bestätigt werden.")
+    if is_adult_age_group(user.age_group) and is_minor_age_group(invitee.age_group) and not requires_parental_consent(invitee.age_group):
+        raise HTTPException(403, "Erwachsene dürfen 16- bis 17-Jährige nicht direkt in Projekte aufnehmen.")
+    if requires_parent_contact_review(user.age_group, invitee.age_group):
+        raise HTTPException(409, "Diese Aufnahme benötigt zuerst eine Elternfreigabe. Verwende dafür eine Projekteinladung.")
+    if db.scalar(select(ProjectMember.id).where(and_(ProjectMember.project_id == project_id, ProjectMember.user_id == payload.user_id))):
+        raise HTTPException(409, "Benutzer ist bereits Projektmitglied.")
+    member = ProjectMember(project_id=project_id, user_id=payload.user_id, role=payload.role)
+    db.add(member)
     db.add(AuditLog(actor_id=user.id, action="PROJECT_MEMBER_ADDED", target_type="Project", target_id=str(project_id), details=f"user_id={payload.user_id};role={payload.role.value}"))
-    create_notification(db, payload.user_id, "PROJECT_MEMBER_ADDED", "Projektzugang erhalten", f"Du wurdest dem Projekt „{project.name}“ hinzugefügt.", "Project", project_id)
+    create_notification(db, payload.user_id, "PROJECT_MEMBER_ADDED", "Projektzugang erteilt", f"Du wurdest dem Projekt „{project.name}“ hinzugefügt.", "Project", project_id)
     db.commit()
-    return {"status": "added", "project_id": project_id, "user_id": payload.user_id, "role": payload.role.value}
+    db.refresh(member)
+    return serialize_member(db, member)
 
 
 @router.post("/{project_id}/invitations", status_code=201)
@@ -161,9 +178,12 @@ def create_invitation(project_id: int, payload: InvitationCreate, user: User = D
     if payload.role == ProjectRole.OWNER: raise HTTPException(403, "Es gibt genau einen Projekt-Owner.")
     invitee = db.get(User, payload.user_id)
     if not invitee or not invitee.is_active: raise HTTPException(404, "Benutzer nicht gefunden oder deaktiviert.")
+    if requires_parental_consent(user.age_group) and not user.parental_consent_verified: raise HTTPException(403, "Die Elternfreigabe muss zuerst bestätigt werden.")
+    if is_adult_age_group(user.age_group) and is_minor_age_group(invitee.age_group) and not requires_parental_consent(invitee.age_group): raise HTTPException(403, "Erwachsene dürfen 16- bis 17-Jährige nicht direkt in Projekte einladen.")
     if db.scalar(select(ProjectMember.id).where(and_(ProjectMember.project_id == project_id, ProjectMember.user_id == payload.user_id))): raise HTTPException(409, "Benutzer ist bereits Projektmitglied.")
     if db.scalar(select(ProjectInvitation.id).where(and_(ProjectInvitation.project_id == project_id, ProjectInvitation.invitee_id == payload.user_id, ProjectInvitation.status == ProjectInvitationStatus.PENDING))): raise HTTPException(409, "Für diesen Benutzer existiert bereits eine offene Einladung.")
-    invitation = ProjectInvitation(project_id=project_id, inviter_id=user.id, invitee_id=payload.user_id, role=payload.role)
+    review_status = "PENDING" if requires_parent_contact_review(user.age_group, invitee.age_group) else "NOT_REQUIRED"
+    invitation = ProjectInvitation(project_id=project_id, inviter_id=user.id, invitee_id=payload.user_id, role=payload.role, parent_review_status=review_status)
     db.add(invitation)
     db.flush()
     db.add(AuditLog(actor_id=user.id, action="PROJECT_INVITATION_CREATED", target_type="Project", target_id=str(project_id), details=f"invitation_id={invitation.id};user_id={payload.user_id};role={payload.role.value}"))

@@ -39,6 +39,7 @@ class ChatRequest(Base):
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     receiver_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[ChatRequestStatus] = mapped_column(Enum(ChatRequestStatus), default=ChatRequestStatus.PENDING, index=True)
+    parent_review_status: Mapped[str] = mapped_column(String(16), default="NOT_REQUIRED", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 class Message(Base):

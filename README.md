@@ -1,10 +1,10 @@
 # CRAFT HUB
 
-## Release v0.1.1
+## Release v0.1.2
 
 CraftHub ist eine private Kollaborationsplattform für Minecraft- und Software-Teams. Die Anwendung verbindet sichere Teamkommunikation, Freundschaften, Projekte, Dateien, Entwickleraufgaben und kontrollierte Workspace-Runtimes in einer gemeinsamen Oberfläche.
 
-Die Version `v0.1.1` enthält insbesondere die überarbeitete Messenger-Oberfläche, private Dateiübertragungen in Chats, gruppierte Emoji-Reaktionen, eine neu strukturierte Entwickleroberfläche und die dazugehörige Datenbankerweiterung.
+Die Version `v0.1.2` enthält die stabilisierte Messenger- und WebSocket-v2-Kommunikation, private Dateiübertragungen, rollenbasierte Administration, Elternaufsicht für betreute Konten, kurze serverseitige Sessions und den bereinigten öffentlichen Registrierungsfluss.
 
 ## Funktionen
 
@@ -310,7 +310,7 @@ Weitere Hinweise:
 - [Workspace Runtime](docs/WORKSPACE_RUNTIME.md)
 - [Migrationsgrundlage](backend/MIGRATIONS.md)
 
-## Release v0.1.1
+## Release v0.1.2
 
 Der Release umfasst:
 
@@ -323,8 +323,18 @@ Der Release umfasst:
 - Entwicklerbereich mit Übersicht, Bereichs-Tabs und kompaktem Review-Workflow
 - neue additive Datenbankspalte für Nachrichtenanhänge
 - Schutz gegen versehentliches Committen weiterer `.env`-Varianten
-- Release-Metadaten auf `0.1.1` synchronisiert
+- Elternkonten mit geschütztem Elternlogin unter `/#/parent`
+- Aufklappbare Elternkontoinformationen für Owner und Admin beim Kinderkonto
+- Elternfreigabe für Kontakte zwischen 12–15-jährigen Konten und Erwachsenen
+- vollständige Behandlung betreuter Kontakt- und Chat-Anfragen
+- feste maximale Authentifizierungssession von fünf Stunden ohne gleitende Verlängerung
+- serverseitige Ablehnung alter 30-Tage-Sessions einschließlich WebSocket-Prüfung
+- Speicherung neuer E-Mail-Adressen in Originalschreibweise bei case-insensitivem Login
+- Benutzername-only-Suche im öffentlichen Messenger
+- Aufräumen verwaister, bereits genehmigter Registrierungsanfragen nach gelöschten Konten
+- zusätzliche Alembic-Migrationen für Jugendschutz, Elternkonten und Projektfreigaben
+- Release-Metadaten auf `0.1.2` synchronisiert
 
 ## Lizenz
 
-Für dieses Repository ist in `v0.1.1` keine separate Lizenzdatei hinterlegt. Vor einer öffentlichen Weitergabe sollte eine passende Lizenz ergänzt werden.
+Die Lizenzbedingungen stehen in der Datei `LICENSE`.

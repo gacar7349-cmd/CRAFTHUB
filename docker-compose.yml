@@ -1,5 +1,6 @@
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: crafthub
@@ -12,9 +13,16 @@ services:
       timeout: 5s
       retries: 10
   redis:
+    restart: unless-stopped
     image: redis:7-alpine
     volumes: ["redis_data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   backend:
+    restart: unless-stopped
     build: ./backend
     env_file:
       - .env
@@ -35,10 +43,26 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_started}
+    volumes:
+      - ./storage:/app/storage
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   frontend:
+    restart: unless-stopped
     build: ./frontend
-    depends_on: [backend]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
   caddy:
+    restart: unless-stopped
     image: caddy:2-alpine
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
@@ -47,7 +71,9 @@ services:
       - ./infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [backend, frontend]
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
 volumes:
   postgres_data:
   redis_data:

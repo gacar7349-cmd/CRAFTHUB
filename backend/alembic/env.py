@@ -4,7 +4,7 @@ from pathlib import Path
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from backend.app.auth.models import AuditLog, RegistrationRequest, User
+from backend.app.auth.models import AuditLog, ParentAccessGrant, ParentAccount, ParentSession, RegistrationRequest, User, UserSession
 from backend.app.db import Base
 from backend.app.developer.center_models import (
     DeveloperProfile,

@@ -55,6 +55,7 @@ class ProjectInvitation(Base):
     invitee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[ProjectRole] = mapped_column(Enum(ProjectRole), default=ProjectRole.DEVELOPER)
     status: Mapped[ProjectInvitationStatus] = mapped_column(Enum(ProjectInvitationStatus), default=ProjectInvitationStatus.PENDING, index=True)
+    parent_review_status: Mapped[str] = mapped_column(String(16), default="NOT_REQUIRED", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

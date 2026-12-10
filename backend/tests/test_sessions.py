@@ -1,12 +1,50 @@
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from backend.app.auth.models import AuditLog, User
-from backend.app.auth.security import hash_password, make_session
+from backend.app.auth.models import AuditLog, User, UserSession
+from backend.app.auth.security import SESSION_MAX_AGE_SECONDS, hash_password, hash_session_token, make_session, new_session_token
 from backend.app.core.config import get_settings
 from backend.app.db import SessionLocal
 from backend.app.main import app
+
+
+def test_new_sessions_have_a_fixed_five_hour_expiry() -> None:
+    email = f"session-expiry-{uuid4().hex}@example.com"
+    username = "session-expiry-" + uuid4().hex[:10]
+    password = "session-expiry-password-123"
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            user = User(username=username, email=email, password_hash=hash_password(password), role="MEMBER", email_verified=True)
+            db.add(user)
+            db.commit()
+            user_id = user.id
+        response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        assert response.status_code == 200
+        assert f"Max-Age={SESSION_MAX_AGE_SECONDS}" in response.headers["set-cookie"]
+
+    with SessionLocal() as db:
+        session = db.query(UserSession).filter(UserSession.user_id == user_id).one()
+        expires_at = session.expires_at.replace(tzinfo=timezone.utc) if session.expires_at.tzinfo is None else session.expires_at
+        remaining_seconds = (expires_at - datetime.now(timezone.utc)).total_seconds()
+        assert 0 < remaining_seconds <= SESSION_MAX_AGE_SECONDS + 5
+
+
+def test_old_thirty_day_session_is_rejected_by_hard_lifetime() -> None:
+    email = f"old-session-{uuid4().hex}@example.com"
+    username = "old-session-" + uuid4().hex[:10]
+    raw_session = new_session_token()
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            user = User(username=username, email=email, password_hash=hash_password("old-session-password-123"), role="MEMBER", email_verified=True)
+            db.add(user)
+            db.flush()
+            now = datetime.now(timezone.utc)
+            db.add(UserSession(user_id=user.id, token_hash=hash_session_token(raw_session), created_at=now - timedelta(hours=6), last_seen_at=now, expires_at=now + timedelta(days=30)))
+            db.commit()
+        client.cookies.set("crafthub_session", "v2." + raw_session)
+        assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_sessions_can_be_listed_and_revoked_server_side() -> None:
