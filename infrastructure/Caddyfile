@@ -8,10 +8,14 @@
     reverse_proxy frontend:5173
 }
 
-http://{$PUBLIC_DOMAIN} {
+# The HTTP listener is intentionally a catch-all. Cloudflare Quick Tunnels
+# forward the public Host header to the origin; keeping that header allows the
+# API origin check to recognize same-origin browser requests.
+:80 {
     import crafthub_routes
 }
 
+# Keep the local HTTPS entry point for development.
 https://{$PUBLIC_DOMAIN} {
     import crafthub_routes
 }

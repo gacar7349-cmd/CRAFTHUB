@@ -1,10 +1,10 @@
 from fastapi.testclient import TestClient
 
-from backend.app.auth.models import User
+from backend.app.auth.models import AuditLog, User
 from backend.app.auth.security import hash_password
 from backend.app.db import SessionLocal
 from backend.app.core.config import get_settings
-from backend.app.core.audit import serialize_audit_details
+from backend.app.core.audit import list_audit_events, serialize_audit_details
 from backend.app.main import app
 
 
@@ -52,6 +52,22 @@ def test_audit_details_redact_secrets_and_limit_size() -> None:
     assert "hidden-password" not in serialized
     assert "[REDACTED]" in serialized
     assert len(serialize_audit_details("x" * 5000)) == 4000
+
+
+def test_audit_service_filters_categories_and_supports_cursor() -> None:
+    with SessionLocal() as db:
+        db.add_all([
+            AuditLog(action="RUNTIME_WORKER_TEST_ONE", target_type="AuditTest", details="token=runtime-secret"),
+            AuditLog(action="RUNTIME_WORKER_TEST_TWO", target_type="AuditTest", details="secret=hidden"),
+        ])
+        db.commit()
+        first_page = list_audit_events(db, category="RUNTIME", target_type="AuditTest", limit=1)
+        assert len(first_page) == 1
+        assert first_page[0]["category"] == "RUNTIME"
+        assert "runtime-secret" not in first_page[0]["details"]
+        next_page = list_audit_events(db, category="RUNTIME", target_type="AuditTest", before_id=first_page[0]["id"], limit=1)
+        assert len(next_page) == 1
+        assert next_page[0]["id"] != first_page[0]["id"]
 
 
 def test_disabling_user_revokes_existing_sessions() -> None:

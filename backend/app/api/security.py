@@ -5,9 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.auth.dependencies import current_user
-from backend.app.auth.models import AuditLog, RegistrationRequest, Role, User
+from backend.app.auth.models import AuditLog, RegistrationRequest, User
+from backend.app.auth.role_policy import is_platform_admin
 from backend.app.core.config import get_settings
-from backend.app.db import get_db
+from backend.app.core.audit import list_audit_events
+from backend.app.core.database import get_db
 from backend.app.developer.center_models import PermissionDefinition, SkillRequest, SkillRequestStatus, TaskApproval, TaskApprovalStatus
 from backend.app.notifications.models import Notification
 
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/api/v1/security", tags=["security"])
 
 
 def require_admin(user: User) -> User:
-    if user.role not in {Role.OWNER.value, Role.ADMIN.value}:
+    if not is_platform_admin(user):
         raise HTTPException(status_code=403, detail="Owner- oder Administratorrechte erforderlich.")
     return user
 
@@ -57,13 +59,14 @@ def security_audit(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
     action: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    target_type: str | None = Query(default=None),
+    actor_id: int | None = Query(default=None, ge=1),
+    before_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[dict]:
     require_admin(user)
-    query = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)
-    if action:
-        query = select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.created_at.desc()).limit(limit)
-    return [{"id": row.id, "actor_id": row.actor_id, "action": row.action, "target_type": row.target_type, "target_id": row.target_id, "details": row.details, "created_at": row.created_at} for row in db.scalars(query).all()]
+    return list_audit_events(db, limit=limit, before_id=before_id, action=action, category=category, target_type=target_type, actor_id=actor_id)
 
 
 @router.get("/permissions")

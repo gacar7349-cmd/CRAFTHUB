@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import admin_user, current_user
 from backend.app.auth.models import AuditLog, RegistrationRequest, RegistrationStatus, User
-from backend.app.db import get_db
+from backend.app.core.database import get_db
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 

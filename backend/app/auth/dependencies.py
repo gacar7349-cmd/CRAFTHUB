@@ -5,8 +5,9 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from backend.app.auth.models import ParentAccessGrant, ParentAccount, ParentSession, Role, User, UserSession
+from backend.app.auth.role_policy import is_platform_admin
 from backend.app.auth.security import fixed_session_expiry, hash_session_token, read_session
-from backend.app.db import get_db
+from backend.app.core.database import get_db
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     value = request.cookies.get("crafthub_session")
@@ -33,7 +34,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 def admin_user(user: User = Depends(current_user)) -> User:
-    if user.role not in {Role.OWNER.value, Role.ADMIN.value}:
+    if not is_platform_admin(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administratorrechte erforderlich.")
     return user
 

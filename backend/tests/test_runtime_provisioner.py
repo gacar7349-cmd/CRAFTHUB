@@ -1,7 +1,13 @@
+import json
+import subprocess
+
 import pytest
 
 from backend.app.runtime.provisioner import (
     ProvisionerError,
+    GATEWAY_NETWORK,
+    GVisorProvisioner,
+    RUNTIME_NETWORK,
     SandboxPolicy,
     build_gateway_command,
     build_openvscode_command,
@@ -70,3 +76,15 @@ def test_gateway_command_is_scoped_and_has_no_direct_ide_publish() -> None:
         build_gateway_command(9, "gateway", ide)
     with pytest.raises(ProvisionerError):
         build_gateway_command(9, gateway, "ide")
+
+
+def test_existing_runtime_network_must_be_owned_and_have_expected_isolation() -> None:
+    class ExistingNetworkProvisioner(GVisorProvisioner):
+        def _run(self, args, *, check=True):
+            return subprocess.CompletedProcess(args, 0, json.dumps([{"Labels": {"crafthub.managed": "false"}, "Internal": False}]), "")
+
+    provisioner = ExistingNetworkProvisioner()
+    with pytest.raises(ProvisionerError, match="gehört nicht sicher"):
+        provisioner._ensure_network(RUNTIME_NETWORK, internal=True)
+    with pytest.raises(ProvisionerError, match="gehört nicht sicher"):
+        provisioner._ensure_network(GATEWAY_NETWORK, internal=False)

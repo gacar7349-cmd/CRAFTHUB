@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from enum import StrEnum
 from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from backend.app.db import Base
+from backend.app.core.database import Base
 from backend.app.auth.age import AgeGroup
 
 def utcnow() -> datetime:

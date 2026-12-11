@@ -8,13 +8,17 @@ reports RUNNING only after the IDE relay has passed its health check.
 from __future__ import annotations
 
 import argparse
+from configparser import ConfigParser
 import hashlib
 import hmac
 import json
 import logging
 import os
+from pathlib import Path
 import signal
 import ssl
+import shutil
+import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -23,6 +27,7 @@ from urllib.request import Request, urlopen
 
 
 LOGGER = logging.getLogger("crafthub.runtime-worker")
+IMPLEMENTED_WORKER_PROVIDERS = {"gvisor"}
 
 
 class WorkerConfigError(ValueError):
@@ -56,8 +61,8 @@ class WorkerConfig:
         provider = env.get("CRAFTHUB_RUNTIME_PROVIDER", "gvisor").strip().lower()
         secret = env.get("CRAFTHUB_RUNTIME_WORKER_SECRET", "").strip()
         parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise WorkerConfigError("CRAFTHUB_CONTROL_PLANE_URL muss eine HTTPS-URL sein.")
+        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise WorkerConfigError("CRAFTHUB_CONTROL_PLANE_URL muss eine HTTPS-URL ohne Zugangsdaten, Query oder Fragment sein.")
         if not worker_id or len(worker_id) > 120:
             raise WorkerConfigError("CRAFTHUB_WORKER_ID fehlt oder ist zu lang.")
         if not provider or len(provider) > 48:
@@ -229,6 +234,58 @@ class RuntimeWorkerAgent:
             payload["workspace_url"] = workspace_url
         return self._authenticated_post(f"/api/v1/workspaces/{workspace_id}/runtime/heartbeat", payload)
 
+    def preflight(
+        self,
+        *,
+        docker_locator: Callable[[str], str | None] = shutil.which,
+        command_runner: Callable[..., Any] = subprocess.run,
+        effective_user_id: int | None = None,
+        wsl_config_text: str | None = None,
+    ) -> dict[str, Any]:
+        """Check local worker prerequisites without contacting or starting a workspace."""
+
+        user_id = effective_user_id if effective_user_id is not None else (os.geteuid() if hasattr(os, "geteuid") else 1)
+        checks: list[dict[str, str | bool]] = [
+            {"name": "control_plane_https", "ok": self.config.control_plane_url.startswith("https://"), "detail": "Control Plane verwendet HTTPS."},
+            {"name": "provider_supported", "ok": self.config.provider in IMPLEMENTED_WORKER_PROVIDERS, "detail": f"Provider {self.config.provider!r} wird vom aktuellen Worker unterstützt."},
+            {"name": "non_root_user", "ok": user_id != 0, "detail": "Worker läuft nicht als root." if user_id != 0 else "Worker darf nicht als root laufen."},
+        ]
+        if wsl_config_text is None:
+            config_path = Path("/etc/wsl.conf")
+            wsl_config_text = config_path.read_text(encoding="utf-8") if config_path.is_file() else None
+        if wsl_config_text is None:
+            checks.append({"name": "wsl_hardening", "ok": True, "detail": "Keine WSL-Konfiguration erkannt; WSL-spezifische Prüfung entfällt."})
+        else:
+            parser = ConfigParser()
+            try:
+                parser.read_string(wsl_config_text)
+                interop_disabled = not parser.getboolean("interop", "enabled", fallback=True)
+                automount_disabled = not parser.getboolean("automount", "enabled", fallback=True)
+            except (TypeError, ValueError):
+                interop_disabled = automount_disabled = False
+            checks.append({"name": "wsl_hardening", "ok": interop_disabled and automount_disabled, "detail": "WSL-Interop und Windows-Automounts sind deaktiviert." if interop_disabled and automount_disabled else "WSL-Interop und Windows-Automounts müssen deaktiviert sein."})
+        docker = docker_locator("docker")
+        if not docker:
+            checks.append({"name": "docker_cli", "ok": False, "detail": "Docker CLI wurde auf dem Worker nicht gefunden."})
+            checks.append({"name": "runtime_handler", "ok": False, "detail": "Docker-Runtimes konnten ohne Docker CLI nicht geprüft werden."})
+        else:
+            checks.append({"name": "docker_cli", "ok": True, "detail": f"Docker CLI gefunden: {docker}."})
+            try:
+                result = command_runner(
+                    [docker, "info", "--format", "{{json .Runtimes}}"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                runtimes = json.loads(result.stdout or "{}") if result.returncode == 0 else {}
+                runtime_names = {str(name).lower() for name in runtimes} if isinstance(runtimes, dict) else set()
+                runsc_available = any("runsc" in name or "gvisor" in name for name in runtime_names)
+                checks.append({"name": "runtime_handler", "ok": runsc_available and result.returncode == 0, "detail": "gVisor/runsc ist in Docker registriert." if runsc_available and result.returncode == 0 else "gVisor/runsc ist in Docker nicht registriert oder Docker ist nicht erreichbar."})
+            except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+                checks.append({"name": "runtime_handler", "ok": False, "detail": "Docker-Runtimes konnten nicht sicher gelesen werden."})
+        return {"provider": self.config.provider, "ready": all(bool(check["ok"]) for check in checks), "checks": checks}
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="CraftHub isolierter Runtime-Worker")
@@ -236,12 +293,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--claim", action="store_true", help="Queue einmal prüfen und Workspaces leasen")
     parser.add_argument("--provision", action="store_true", help="Workspaces einmalig leasen, isolierte IDE plus Relay starten und Status melden")
     parser.add_argument("--serve", action="store_true", help="Worker dauerhaft mit Queue-Polling und Lease-Heartbeats ausführen")
+    parser.add_argument("--preflight", action="store_true", help="Lokale Worker-Voraussetzungen prüfen, ohne Workspaces zu starten")
     args = parser.parse_args(argv)
-    if sum((args.handshake, args.claim, args.provision, args.serve)) != 1:
-        parser.error("Genau eine Aktion auswählen: --handshake, --claim, --provision oder --serve")
+    if sum((args.handshake, args.claim, args.provision, args.serve, args.preflight)) != 1:
+        parser.error("Genau eine Aktion auswählen: --handshake, --claim, --provision, --serve oder --preflight")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     config = WorkerConfig.from_env()
     agent = RuntimeWorkerAgent(config)
+    if args.preflight:
+        result = agent.preflight()
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ready"] else 1
     if args.handshake:
         agent.authenticate()
         return 0

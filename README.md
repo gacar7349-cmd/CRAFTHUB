@@ -1,10 +1,10 @@
 # CRAFT HUB
 
-## Release v0.1.3
+## Release v0.1.4
 
 CraftHub ist eine private Kollaborationsplattform für Minecraft- und Software-Teams. Die Anwendung verbindet sichere Teamkommunikation, Freundschaften, Projekte, Dateien, Entwickleraufgaben und kontrollierte Workspace-Runtimes in einer gemeinsamen Oberfläche.
 
-Die Version `v0.1.3` baut auf dem stabilisierten Messenger- und WebSocket-v2-System auf und ergänzt eine gehärtete Security-Schicht, zentralisierte Core-Komponenten, sichere Audit-Ereignisse und zusätzliche Berechtigungsprüfungen.
+Die Version `v0.1.4` baut auf dem stabilisierten Messenger- und WebSocket-v2-System auf und ergänzt die strukturierte Core-Architektur, ausgelagerte Admin-, Auth- und Workspace-Dienste, den sicheren Elternzugang sowie zusätzliche Runtime- und Release-Prüfungen.
 
 ## Funktionen
 
@@ -38,7 +38,7 @@ Die Version `v0.1.3` baut auf dem stabilisierten Messenger- und WebSocket-v2-Sys
 - Datei-Karten mit Name, Größe und geschütztem Download
 - Datei-Zugriff nur für Mitglieder der jeweiligen Konversation
 - erlaubte Upload-Typen: JAR, ZIP, RAR, Java, JSON, YAML, TXT, Markdown, Bilder und PDF
-- maximales Datei-Limit: 10 GB
+- maximales Datei-Limit: 5 GB pro Nutzer und Datei
 
 ### Freunde und soziale Funktionen
 
@@ -315,9 +315,18 @@ Weitere Hinweise:
 - [Workspace Runtime](docs/WORKSPACE_RUNTIME.md)
 - [Migrationsgrundlage](backend/MIGRATIONS.md)
 
-## Release v0.1.3
+## Release v0.1.4
 
 Der Release umfasst:
+
+- ausgelagerte Admin-, Auth-Registrierungs- und Workspace-Lifecycle-Services
+- transaktionssichere administrative Benutzerlöschung und Sessionverwaltung
+- stabilisierte Elternkonto-Navigation über `#/parent` inklusive direktem React-Routenwechsel
+- strukturierte Runtime-Worker-, Gateway- und Provisioning-Komponenten
+- sichere Runtime-Handshake-, Lease-, Heartbeat- und WebSocket-v2-Prüfungen
+- portable öffentliche Startskripte ohne fest codierte Benutzerpfade
+- Frontend-Build ohne Vite-Modulwarnung und mit erfolgreichem Dependency-Audit
+- vollständige lokale und öffentliche Smoke-Tests für Health, Auth, Dateien und WebSocket-v2
 
 - serverseitige Origin- und Referer-Prüfung für zustandsverändernde HTTP-Anfragen
 - zentrale HTTP-Sicherheitsheader und `Cache-Control: no-store` für API-Antworten
@@ -354,7 +363,7 @@ Der Release umfasst:
 - Benutzername-only-Suche im öffentlichen Messenger
 - Aufräumen verwaister, bereits genehmigter Registrierungsanfragen nach gelöschten Konten
 - zusätzliche Alembic-Migrationen für Jugendschutz, Elternkonten und Projektfreigaben
-- Release-Metadaten auf `0.1.3` synchronisiert
+- Release-Metadaten auf `0.1.4` synchronisiert
 
 ## Lizenz
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import secrets
 import subprocess
+import json
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -196,12 +197,21 @@ class GVisorProvisioner:
 
     def _ensure_network(self, network: str, *, internal: bool) -> None:
         inspected = self._run(["network", "inspect", network], check=False)
-        if inspected.returncode != 0:
-            args = ["network", "create", "--label", "crafthub.managed=true"]
-            if internal:
-                args.append("--internal")
-            args.append(network)
-            self._run(args)
+        if inspected.returncode == 0:
+            try:
+                records = json.loads(inspected.stdout)
+                details = records[0]
+                labels = details.get("Labels") or {}
+            except (TypeError, ValueError, IndexError, KeyError) as exc:
+                raise ProvisionerError(f"Docker-Netzwerk {network} konnte nicht sicher geprüft werden.") from exc
+            if labels.get("crafthub.managed") != "true" or bool(details.get("Internal")) != internal:
+                raise ProvisionerError(f"Docker-Netzwerk {network} gehört nicht sicher zu CraftHub.")
+            return
+        args = ["network", "create", "--label", "crafthub.managed=true"]
+        if internal:
+            args.append("--internal")
+        args.append(network)
+        self._run(args)
 
     def provision_openvscode(self, workspace: dict) -> SandboxHandle:
         workspace_id = _safe_workspace_id(workspace.get("id"))

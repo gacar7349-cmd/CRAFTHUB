@@ -61,11 +61,15 @@ Der Pilot bleibt zunächst deaktiviert, bis diese Reihenfolge abgeschlossen ist:
 4. Angriffsproben gegen Host-Dateien, Docker-Socket, CraftHub-Datenbank, Redis und fremde Workspaces ausführen.
 5. Erst nach bestandenen Tests den authentifizierten Worker-Handshake mit CraftHub verbinden.
 
+Die vorbereitete Ubuntu-Distribution verwendet dafür den Benutzer `crafthub-worker` (UID 999) mit eigenem Home-Verzeichnis. Worker-Befehle werden ausdrücklich mit `wsl -d Ubuntu-24.04 -u crafthub-worker` gestartet. Der Worker-Quellcode muss innerhalb von `/home/crafthub-worker` liegen; die deaktivierte Windows-Automount-Funktion stellt sicher, dass `/mnt/c` nicht als Host-Dateibaum verfügbar ist.
+
 Bis dahin bleiben `WORKSPACE_RUNTIME_PROVIDER=disabled` und `Code Studio` gesperrt. WSL2 und gVisor sind kostenlos, ersetzen aber keine Prüfung: Die Runtime wird erst als bereit markiert, wenn die Isolation technisch nachgewiesen wurde.
 
 ## Worker-Agent
 
 Der Control-Plane-Client liegt unter `backend/app/runtime/worker_agent.py`. Er verwendet ausschließlich die Python-Standardbibliothek, öffnet keine IDE und startet keinen Entwicklercode. Für einen späteren sicheren Start werden die Variablen nur in der Worker-Umgebung gesetzt, nicht im Browser:
+
+Vor einem echten Start kann der Worker mit `--preflight` lokal prüfen, ob Docker erreichbar ist, der registrierte `runsc`-Runtime-Handler vorhanden ist, der Prozess nicht als `root` läuft und eine vorhandene WSL-Konfiguration Interop sowie Windows-Automounts deaktiviert. Dieser Check kontaktiert die Control Plane nicht und startet keinen Workspace. Erst ein erfolgreiches Preflight und die anschließende HMAC-Authentifizierung erlauben den normalen Worker-Betrieb.
 
 ```text
 CRAFTHUB_CONTROL_PLANE_URL=https://dein-crafthub-gateway
@@ -77,6 +81,8 @@ CRAFTHUB_LEASE_SECONDS=900
 CRAFTHUB_MAX_WORKSPACES=1
 CRAFTHUB_POLL_INTERVAL_SECONDS=15
 ```
+
+Vor dem ersten Handshake prüft `python -m backend.app.runtime.worker_agent --preflight` lokal Docker und den registrierten `runsc`-Handler. Der Check startet keinen Workspace und benötigt keine Änderung an der CraftHub-`.env`.
 
 `--handshake` authentifiziert den Worker ohne einen Workspace zu claimen. `--claim` reserviert Workspaces und gibt die Leases nur aus. `--provision` provisioniert einmalig. `--serve` pollt die Queue dauerhaft, erneuert aktive Leases per Heartbeat und entfernt beim sauberen Beenden die eigenen IDE-/Gateway-Container. Erst wenn IDE und Relay laufen, wird `RUNNING` gemeldet; bei Fehlern werden die eigenen Container entfernt und `FAILED` gemeldet. Ein automatisches Claiming ohne Provisioner ist absichtlich nicht implementiert.
 

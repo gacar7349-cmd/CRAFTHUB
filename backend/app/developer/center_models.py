@@ -4,7 +4,7 @@ from enum import StrEnum
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.db import Base
+from backend.app.core.database import Base
 
 
 def utcnow() -> datetime:

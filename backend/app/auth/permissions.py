@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from backend.app.auth.dependencies import current_user
 from backend.app.auth.models import Role, User
-from backend.app.db import get_db
+from backend.app.auth.role_policy import is_owner
+from backend.app.core.database import get_db
 from backend.app.developer.center_models import UserPermissionGrant
 
 
@@ -21,8 +22,16 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, set[str]] = {
 }
 
 
+def _utc(value: datetime) -> datetime:
+    """Treat database timestamps without tzinfo as UTC for safe comparisons."""
+
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
 def has_permission(db: Session, user: User, code: str, project_id: int | None = None) -> bool:
-    if user.role == Role.OWNER.value:
+    if not user.is_active:
+        return False
+    if is_owner(user):
         return True
     if code in ROLE_DEFAULT_PERMISSIONS.get(user.role, set()):
         return True
@@ -35,15 +44,21 @@ def has_permission(db: Session, user: User, code: str, project_id: int | None = 
     grants = db.scalars(query).all()
     return any(
         grant.project_id in {None, project_id}
-        and (grant.expires_at is None or grant.expires_at > now)
+        and (grant.expires_at is None or _utc(grant.expires_at) > now)
         for grant in grants
     )
 
 
+def ensure_permission(db: Session, user: User, code: str, project_id: int | None = None) -> None:
+    """Raise the standard API error when a permission is missing."""
+
+    if not has_permission(db, user, code, project_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Berechtigung fehlt: {code}")
+
+
 def require_permission(code: str):
     def dependency(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
-        if not has_permission(db, user, code):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Berechtigung fehlt: {code}")
+        ensure_permission(db, user, code)
         return user
 
     return dependency

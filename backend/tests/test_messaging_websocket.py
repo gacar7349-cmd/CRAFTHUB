@@ -78,3 +78,31 @@ def test_v2_websocket_is_closed_after_session_revocation() -> None:
                     raise AssertionError("Der widerrufene WebSocket wurde nicht geschlossen.")
                 except WebSocketDisconnect as error:
                     assert error.code == 4401
+
+
+def test_v2_websocket_can_reconnect_after_clean_disconnect() -> None:
+    password = "websocket-reconnect-password-123"
+    username = "ws-reconnect-" + uuid4().hex[:8]
+    email = f"{username}@example.com"
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            user = User(username=username, email=email, password_hash=hash_password(password), email_verified=True)
+            peer = User(username=username + "-peer", email=f"{username}-peer@example.com", password_hash=hash_password(password), email_verified=True)
+            db.add_all([user, peer])
+            db.flush()
+            conversation = Conversation(kind=ConversationType.PRIVATE, created_by=user.id)
+            db.add(conversation)
+            db.flush()
+            db.add_all([
+                ConversationMember(conversation_id=conversation.id, user_id=user.id),
+                ConversationMember(conversation_id=conversation.id, user_id=peer.id),
+            ])
+            db.commit()
+            conversation_id = conversation.id
+        assert client.post("/api/v1/auth/login", json={"email": email, "password": password}).status_code == 200
+        for _ in range(2):
+            with client.websocket_connect(f"/api/v2/ws/conversations/{conversation_id}") as websocket:
+                websocket.send_json({"type": "hello", "version": "v2"})
+                assert websocket.receive_json() == {"type": "ready", "version": "v2", "conversation_id": conversation_id}
+                websocket.send_json({"type": "ping"})
+                assert websocket.receive_json() == {"type": "pong"}

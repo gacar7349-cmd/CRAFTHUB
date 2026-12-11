@@ -57,11 +57,11 @@ class RuntimeProvisioningService:
     def heartbeat_active(self) -> None:
         for workspace_id, active in list(self._active.items()):
             try:
-                self.agent.heartbeat(workspace_id, active.lease_token, active.handle.internal_url)
                 if not self.provisioner.is_running(active.handle):
                     raise RuntimeError("IDE oder Workspace-Gateway ist nicht mehr aktiv.")
+                self.agent.heartbeat(workspace_id, active.lease_token, active.handle.internal_url)
                 self._heartbeat_failures.pop(workspace_id, None)
-            except Exception:
+            except Exception as exc:
                 failures = self._heartbeat_failures.get(workspace_id, 0) + 1
                 self._heartbeat_failures[workspace_id] = failures
                 if failures < 3:
@@ -70,6 +70,10 @@ class RuntimeProvisioningService:
                 LOGGER.exception("Heartbeat für Workspace %s ist dreimal fehlgeschlagen; Ressourcen werden entfernt.", workspace_id)
                 self._active.pop(workspace_id, None)
                 self._heartbeat_failures.pop(workspace_id, None)
+                try:
+                    self.agent.update_runtime(workspace_id, active.lease_token, "FAILED", failure_reason=str(exc)[:2000])
+                except Exception:
+                    LOGGER.exception("FAILED-Callback für Workspace %s ist fehlgeschlagen.", workspace_id)
                 try:
                     self.provisioner.remove_owned_resources(active.handle.container_name, active.handle.gateway_container_name)
                 except Exception:

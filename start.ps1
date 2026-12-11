@@ -3,6 +3,7 @@ $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
 
 $docker = (Get-Command docker -ErrorAction SilentlyContinue).Source
+$dockerCompose = (Get-Command docker-compose -ErrorAction SilentlyContinue).Source
 if (-not $docker) {
     $dockerCandidates = @(
         (Join-Path $env:LOCALAPPDATA "Programs\DockerDesktop\resources\bin\docker.exe"),
@@ -10,10 +11,22 @@ if (-not $docker) {
     )
     $docker = $dockerCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
+if (-not $dockerCompose) {
+    $composeCandidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\DockerDesktop\resources\bin\docker-compose.exe"),
+        (Join-Path $env:ProgramFiles "Docker\Docker\resources\bin\docker-compose.exe")
+    )
+    $dockerCompose = $composeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
 
 if ($docker) {
     Write-Host "Starte CraftHub mit Docker Compose..." -ForegroundColor Cyan
     & $docker compose up --build
+    exit $LASTEXITCODE
+}
+if ($dockerCompose) {
+    Write-Host "Starte CraftHub mit docker-compose.exe..." -ForegroundColor Cyan
+    & $dockerCompose up --build
     exit $LASTEXITCODE
 }
 

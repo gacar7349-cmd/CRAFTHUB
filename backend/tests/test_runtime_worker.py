@@ -1,5 +1,7 @@
 import hashlib
 import hmac
+import json
+import subprocess
 
 import pytest
 
@@ -42,6 +44,62 @@ def test_worker_config_rejects_invalid_limits() -> None:
             "CRAFTHUB_RUNTIME_WORKER_SECRET": "worker-secret-012345678901234567890123",
             "CRAFTHUB_LEASE_SECONDS": "10",
         })
+
+
+def test_worker_config_rejects_credentials_and_query_in_control_plane_url() -> None:
+    base = {
+        "CRAFTHUB_WORKER_ID": "worker-1",
+        "CRAFTHUB_RUNTIME_PROVIDER": "gvisor",
+        "CRAFTHUB_RUNTIME_WORKER_SECRET": "worker-secret-012345678901234567890123",
+    }
+    with pytest.raises(WorkerConfigError, match="ohne Zugangsdaten"):
+        WorkerConfig.from_env({**base, "CRAFTHUB_CONTROL_PLANE_URL": "https://user:pass@example.com"})
+    with pytest.raises(WorkerConfigError, match="ohne Zugangsdaten"):
+        WorkerConfig.from_env({**base, "CRAFTHUB_CONTROL_PLANE_URL": "https://example.com?token=leak"})
+
+
+def test_worker_preflight_requires_registered_gvisor_runtime() -> None:
+    config = WorkerConfig("https://crafthub.example", "worker-1", "gvisor", "worker-secret-012345678901234567890123")
+    agent = RuntimeWorkerAgent(config)
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, json.dumps({"runc": {}}), "")
+
+    result = agent.preflight(docker_locator=lambda _: "docker", command_runner=fake_run, effective_user_id=1000)
+
+    assert result["ready"] is False
+    assert next(check for check in result["checks"] if check["name"] == "runtime_handler")["ok"] is False
+
+
+def test_worker_preflight_accepts_registered_runsc_runtime() -> None:
+    config = WorkerConfig("https://crafthub.example", "worker-1", "gvisor", "worker-secret-012345678901234567890123")
+    agent = RuntimeWorkerAgent(config)
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, json.dumps({"io.containerd.runsc.v1": {}}), "")
+
+    result = agent.preflight(docker_locator=lambda _: "docker", command_runner=fake_run, effective_user_id=1000)
+
+    assert result["ready"] is True
+
+
+def test_worker_preflight_rejects_root_and_weak_wsl_configuration() -> None:
+    config = WorkerConfig("https://crafthub.example", "worker-1", "gvisor", "worker-secret-012345678901234567890123")
+    agent = RuntimeWorkerAgent(config)
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, json.dumps({"runsc": {}}), "")
+
+    result = agent.preflight(
+        docker_locator=lambda _: "docker",
+        command_runner=fake_run,
+        effective_user_id=0,
+        wsl_config_text="[interop]\nenabled=true\n[automount]\nenabled=true\n",
+    )
+
+    assert result["ready"] is False
+    assert next(check for check in result["checks"] if check["name"] == "non_root_user")["ok"] is False
+    assert next(check for check in result["checks"] if check["name"] == "wsl_hardening")["ok"] is False
 
     with pytest.raises(WorkerConfigError, match="POLL_INTERVAL"):
         WorkerConfig.from_env({
@@ -139,3 +197,20 @@ def test_worker_service_keeps_runtime_for_transient_heartbeat_failures() -> None
     service.heartbeat_active()
     assert 7 in service._active
     assert provisioner.removed == []
+
+
+def test_worker_service_marks_runtime_failed_before_cleanup_after_three_heartbeat_failures() -> None:
+    agent = FakeAgent()
+    provisioner = FakeProvisioner()
+    service = RuntimeProvisioningService(agent, provisioner)
+    assert service.run_once()[0].status == "RUNNING"
+    provisioner.running = False
+
+    service.heartbeat_active()
+    service.heartbeat_active()
+    service.heartbeat_active()
+
+    assert 7 not in service._active
+    assert agent.updates[-1][2] == "FAILED"
+    assert "nicht mehr aktiv" in (agent.updates[-1][3] or "")
+    assert provisioner.removed == [("crafthub-ws-7-aaaaaaaaaaaa", "crafthub-gw-7-bbbbbbbbbbbb")]

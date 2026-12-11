@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
-from backend.app.db import Base
+from backend.app.core.database import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)

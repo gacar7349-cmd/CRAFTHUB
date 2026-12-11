@@ -11,11 +11,14 @@ from starlette.requests import Request
 from backend.app.auth.models import User
 from backend.app.auth.security import hash_password, hash_session_token, new_session_token
 from backend.app.db import SessionLocal
-from backend.app.developer.center_models import Workspace
+from backend.app.developer.center_models import RuntimeWorker, Workspace
 from backend.app.main import app
 from backend.app.core.config import get_settings
-from backend.app.api.workspaces import active_v2_session, gateway_redirect_location, runtime_cookie_for_workspace, runtime_cookie_header, runtime_cookie_is_current
+from backend.app.api.workspaces import active_v2_session, gateway_redirect_location, runtime_cookie_for_workspace, runtime_cookie_header, runtime_cookie_is_current, runtime_transition_allowed, validate_runtime_url
+from backend.app.developer.center_models import WorkspaceStatus
 from backend.app.auth.models import UserSession
+from backend.app.workspaces.gateway import gateway_target, proxy_headers, websocket_headers
+from backend.app.runtime.capabilities import get_runtime_capability
 
 
 def test_developer_workspace_lifecycle_requires_manager_for_provisioning(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,6 +62,7 @@ def test_developer_workspace_lifecycle_requires_manager_for_provisioning(monkeyp
             ).hexdigest()
             verified = owner_client.post("/api/v1/workspaces/runtime/handshake/verify", json={**challenge_payload, "signature": signature})
             assert verified.status_code == 200
+            assert owner_client.post("/api/v1/workspaces/runtime/handshake/verify", json={**challenge_payload, "signature": signature}).status_code == 401
             runtime_headers = {"x-crafthub-runtime-worker": worker_id, "x-crafthub-runtime-session": verified.json()["session_token"]}
             assert any(item["id"] == workspace_id for item in owner_client.get("/api/v1/workspaces").json())
             claimed = owner_client.post("/api/v1/workspaces/runtime/queue/claim", json={"max_items": 1, "lease_seconds": 300}, headers=runtime_headers)
@@ -93,6 +97,16 @@ def test_developer_workspace_lifecycle_requires_manager_for_provisioning(monkeyp
             assert reconcile.status_code == 200
             assert workspace_id in reconcile.json()["suspending"]
             assert owner_client.post(f"/api/v1/workspaces/{workspace_id}/runtime", json={"provider": "gvisor", "status": "RUNNING", "lease_token": lease["lease_token"], "workspace_url": "https://workspace-1/ide"}, headers=runtime_headers).status_code == 200
+            with SessionLocal() as db:
+                worker = db.query(RuntimeWorker).filter_by(worker_id=worker_id).one()
+                worker.session_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                db.commit()
+            assert owner_client.post(f"/api/v1/workspaces/{workspace_id}/runtime/heartbeat", json={"provider": "gvisor", "lease_token": lease["lease_token"]}, headers=runtime_headers).status_code == 401
+            with SessionLocal() as db:
+                worker = db.query(RuntimeWorker).filter_by(worker_id=worker_id).one()
+                worker.revoked_at = datetime.now(timezone.utc)
+                db.commit()
+            assert owner_client.post("/api/v1/workspaces/runtime/handshake/challenge", json={"worker_id": worker_id, "provider": "gvisor"}).status_code == 403
 
         headers = {"Origin": "http://localhost:5173"}
         issued = developer_client.post(f"/api/v1/workspaces/{workspace_id}/access-token", headers=headers)
@@ -120,6 +134,17 @@ def test_runtime_capability_is_explicitly_disabled_without_provider() -> None:
         assert "konfiguriert" in payload["reason"]
 
 
+def test_runtime_capability_rejects_unimplemented_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workspace_runtime_provider", "kata")
+    monkeypatch.setattr(settings, "workspace_runtime_gateway_origin", "https://ide.example.test")
+    monkeypatch.setattr(settings, "workspace_runtime_gateway_ready", True)
+    monkeypatch.setattr(settings, "workspace_runtime_isolation_attested", True)
+    capability = get_runtime_capability(settings, worker_verified=True)
+    assert capability.ready is False
+    assert "noch nicht" in capability.reason
+
+
 def test_runtime_redirect_is_rewritten_to_gateway_path() -> None:
     workspace = Workspace(workspace_url="https://workspace-1/ide?tkn=runtime-secret-012345678901234567890123456789")
     assert gateway_redirect_location(42, workspace, "/") == "/workspace-gateway/42/"
@@ -127,9 +152,43 @@ def test_runtime_redirect_is_rewritten_to_gateway_path() -> None:
     assert gateway_redirect_location(42, workspace, "/workspace-gateway/42") == "/workspace-gateway/42/"
 
 
+def test_runtime_callbacks_cannot_roll_back_workspace_lifecycle() -> None:
+    assert runtime_transition_allowed(WorkspaceStatus.PROVISIONING, WorkspaceStatus.STARTING)
+    assert runtime_transition_allowed(WorkspaceStatus.RUNNING, WorkspaceStatus.RUNNING)
+    assert runtime_transition_allowed(WorkspaceStatus.RUNNING, WorkspaceStatus.FAILED)
+    assert runtime_transition_allowed(WorkspaceStatus.RUNNING, WorkspaceStatus.STOPPED)
+    assert not runtime_transition_allowed(WorkspaceStatus.RUNNING, WorkspaceStatus.STARTING)
+    assert not runtime_transition_allowed(WorkspaceStatus.DELETED, WorkspaceStatus.STOPPED)
+
+
 def test_only_openvscode_cookie_is_forwarded_to_runtime() -> None:
     headers = {"cookie": "crafthub_gateway_42=private; vscode-tkn=runtime; other=value"}
     assert runtime_cookie_header(headers) == "vscode-tkn=runtime"
+
+
+def test_gateway_does_not_forward_crafthub_auth_headers_or_user_supplied_runtime_token() -> None:
+    workspace = Workspace(workspace_url="https://workspace-1/ide?tkn=runtime-secret-012345678901234567890123456789")
+    target = gateway_target(workspace, "", "file=main.py&tkn=attacker-token")
+    headers = proxy_headers({"X-CraftHub-Runtime-Session": "forged", "X-Test": "kept"})
+
+    assert "runtime-secret-012345678901234567890123456789" in target
+    assert "attacker-token" not in target
+    assert "x-crafthub-runtime-session" not in {key.lower() for key in headers}
+    assert headers["X-Test"] == "kept"
+
+
+def test_gateway_does_not_forward_client_forwarding_identity_headers() -> None:
+    headers = proxy_headers({"X-Forwarded-Host": "attacker.example", "X-Real-IP": "10.0.0.7", "X-Test": "kept"})
+    websocket = websocket_headers({"X-Forwarded-Proto": "https", "X-Forwarded-For": "10.0.0.7", "X-Test": "kept"})
+
+    assert {key.lower() for key in headers} == {"x-test"}
+    assert {key.lower() for key in websocket} == {"x-test"}
+
+
+def test_runtime_url_rejects_private_ip_addresses() -> None:
+    with pytest.raises(HTTPException) as error:
+        validate_runtime_url("http://10.0.0.8:8080/?tkn=runtime-token-012345678901234567890123456789")
+    assert error.value.status_code == 422
 
 
 def test_stale_openvscode_cookie_is_not_treated_as_current() -> None:
@@ -194,3 +253,31 @@ def test_stopped_workspace_can_be_queued_again() -> None:
         queued = client.post(f"/api/v1/workspaces/{workspace_id}/transition", json={"status": "QUEUED"})
         assert queued.status_code == 200
         assert queued.json()["status"] == "QUEUED"
+
+
+def test_owner_can_manage_runtime_workers_without_exposing_secrets() -> None:
+    settings = get_settings()
+    worker_id = "admin-test-worker-" + uuid4().hex[:8]
+    raw_session = new_session_token()
+    with SessionLocal() as db:
+        db.add(RuntimeWorker(
+            worker_id=worker_id,
+            provider="gvisor",
+            session_token_hash=hash_session_token(raw_session),
+            session_expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+            verified_at=datetime.now(timezone.utc),
+        ))
+        db.commit()
+    with TestClient(app) as owner_client:
+        assert owner_client.post("/api/v1/auth/login", json={"email": settings.owner_email, "password": settings.owner_password}).status_code == 200
+        listed = owner_client.get("/api/v1/admin/runtime-workers")
+        assert listed.status_code == 200
+        item = next(item for item in listed.json() if item["worker_id"] == worker_id)
+        assert item["status"] == "ACTIVE"
+        assert "session_token_hash" not in item
+        revoked = owner_client.post(f"/api/v1/admin/runtime-workers/{worker_id}/revoke")
+        assert revoked.status_code == 200
+        assert revoked.json()["status"] == "REVOKED"
+        restored = owner_client.post(f"/api/v1/admin/runtime-workers/{worker_id}/restore")
+        assert restored.status_code == 200
+        assert restored.json()["status"] == "INACTIVE"

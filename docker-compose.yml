@@ -54,6 +54,8 @@ services:
   frontend:
     restart: unless-stopped
     build: ./frontend
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
     depends_on:
       backend: {condition: service_healthy}
     healthcheck:

@@ -70,7 +70,7 @@ function SecurityCenter() {
   return <section className="security-center"><div className="section-head"><div><p className="eyebrow">SECURITY COMMAND CENTER</p><h2>Sicherheitsstatus</h2></div><span className="pill">Owner/Admin</span></div>{error && <p className="error">{error}</p>}<div className="security-stats">{[["Aktive Nutzer", overview?.users.active], ["Gesperrt", overview?.users.inactive], ["Offene Registrierungen", overview?.pending_registrations], ["Prüfungen offen", (overview?.pending_skill_requests || 0) + (overview?.pending_task_approvals || 0)]].map(([label, value]) => <div className="stat" key={String(label)}><span>{label}</span><strong>{value ?? "—"}</strong></div>)}</div><div className="security-checks">{checks.map(check => <div className={check.ok ? "security-check ok" : "security-check failed"} key={check.key}><span>{check.ok ? "✓" : "!"}</span><div><strong>{check.label}</strong><small>{check.ok ? "OK" : check.severity + " · Prüfung erforderlich"}</small></div></div>)}</div><div className="audit-list"><h3>Letzte Sicherheitsereignisse</h3>{audit.length === 0 && <p className="muted">Noch keine Ereignisse.</p>}{audit.map(item => <article className="audit-row" key={item.id}><div><strong>{item.action}</strong><small>{item.target_type}{item.target_id ? " · " + item.target_id : ""}</small></div><time>{new Date(item.created_at).toLocaleString()}</time></article>)}</div></section>;
 }
 
-function Auth({ onLogin }: { onLogin: (user: User) => void }) {
+function Auth({ onLogin, onParentLogin }: { onLogin: (user: User) => void; onParentLogin: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -89,7 +89,7 @@ function Auth({ onLogin }: { onLogin: (user: User) => void }) {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unbekannter Fehler"); }
   }
-  return <main className="auth-page"><div className="auth-card"><div className="brand">CRAFT<span>HUB</span></div><p className="eyebrow">PRIVATE DEVELOPER NETWORK</p><h1>{mode === "login" ? "Willkommen zurück." : "Teamzugang anfragen."}</h1><p className="muted">{mode === "login" ? "Melde dich sicher an." : "Deine Anfrage wird innerhalb von 24 Stunden geprüft."}</p><form onSubmit={submit}>{mode === "register" && <><label>Benutzername<input name="username" placeholder="z. B. Steve" minLength={3} required /></label><label>Geburtsdatum<input name="birth_date" type="date" max={new Date(new Date().setFullYear(new Date().getFullYear() - 6)).toISOString().slice(0, 10)} required /></label><label>Eltern-E-Mail <small className="muted">für Nutzer unter 16 Jahren erforderlich</small><input name="parent_email" type="email" placeholder="eltern@example.com" /></label></>}<label>E-Mail<input name="email" type="email" placeholder="name@beispiel.de" required /></label><label>Passwort<input name="password" type="password" placeholder="Mindestens 12 Zeichen" minLength={12} required /></label>{mode === "register" && <><label>Passwort wiederholen<input name="password_confirmation" type="password" placeholder="Passwort erneut eingeben" minLength={12} required /></label><label className="check"><input name="accept_terms" type="checkbox" required /> Nutzungsbedingungen akzeptieren</label><label className="check"><input name="accept_privacy" type="checkbox" required /> Datenschutzerklärung akzeptieren</label><label className="check"><input name="accept_youth_safety" type="checkbox" required /> Jugendschutz- und Kontaktregeln akzeptieren</label></>}<button type="submit">{mode === "login" ? "Anmelden" : "Registrierung senden"}</button></form>{error && <p className="error" role="alert">{error}</p>}{message && <p className="success" role="status">{message}</p>}{verificationUrl && <p className="demo-link"><a href={verificationUrl}>E-Mail-Verifizierung für lokale Demo öffnen</a></p>}{parentConsentUrl && <p className="demo-link"><a href={parentConsentUrl}>Elternfreigabe für lokale Demo öffnen</a></p>}<button className="link" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Noch keinen Zugang? Registrieren" : "Bereits registriert? Anmelden"}</button><a className="link" href="#/parent">Elternkonto anmelden</a></div></main>;
+  return <main className="auth-page"><div className="auth-card"><div className="brand">CRAFT<span>HUB</span></div><p className="eyebrow">PRIVATE DEVELOPER NETWORK</p><h1>{mode === "login" ? "Willkommen zurück." : "Teamzugang anfragen."}</h1><p className="muted">{mode === "login" ? "Melde dich sicher an." : "Deine Anfrage wird innerhalb von 24 Stunden geprüft."}</p><form onSubmit={submit}>{mode === "register" && <><label>Benutzername<input name="username" placeholder="z. B. Steve" minLength={3} required /></label><label>Geburtsdatum<input name="birth_date" type="date" max={new Date(new Date().setFullYear(new Date().getFullYear() - 6)).toISOString().slice(0, 10)} required /></label><label>Eltern-E-Mail <small className="muted">für Nutzer unter 16 Jahren erforderlich</small><input name="parent_email" type="email" placeholder="eltern@example.com" /></label></>}<label>E-Mail<input name="email" type="email" placeholder="name@beispiel.de" required /></label><label>Passwort<input name="password" type="password" placeholder="Mindestens 12 Zeichen" minLength={12} required /></label>{mode === "register" && <><label>Passwort wiederholen<input name="password_confirmation" type="password" placeholder="Passwort erneut eingeben" minLength={12} required /></label><label className="check"><input name="accept_terms" type="checkbox" required /> Nutzungsbedingungen akzeptieren</label><label className="check"><input name="accept_privacy" type="checkbox" required /> Datenschutzerklärung akzeptieren</label><label className="check"><input name="accept_youth_safety" type="checkbox" required /> Jugendschutz- und Kontaktregeln akzeptieren</label></>}<button type="submit">{mode === "login" ? "Anmelden" : "Registrierung senden"}</button></form>{error && <p className="error" role="alert">{error}</p>}{message && <p className="success" role="status">{message}</p>}{verificationUrl && <p className="demo-link"><a href={verificationUrl}>E-Mail-Verifizierung für lokale Demo öffnen</a></p>}{parentConsentUrl && <p className="demo-link"><a href={parentConsentUrl}>Elternfreigabe für lokale Demo öffnen</a></p>}<button type="button" className="link" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Noch keinen Zugang? Registrieren" : "Bereits registriert? Anmelden"}</button><button type="button" className="link" onClick={onParentLogin}>Elternkonto anmelden</button></div></main>;
 }
 
 function AdminPanel() {
@@ -809,6 +809,10 @@ function viewFromLocation(): View {
   return value in viewTitles ? value : "dashboard";
 }
 
+function parentViewFromLocation(): boolean {
+  return window.location.hash.replace(/^#\/?/, "").split("?")[0] === "parent";
+}
+
 function DashboardHome({ user, summary, onNavigate }: { user: User; summary: Summary | null; onNavigate: (view: View) => void }) {
   const canAdmin = summary?.permissions.admin_panel || user.role === "OWNER" || user.role === "ADMIN";
   const canDevelop = ["OWNER", "ADMIN", "DEVELOPER"].includes(user.role);
@@ -831,7 +835,7 @@ function DashboardHome({ user, summary, onNavigate }: { user: User; summary: Sum
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [parentMode] = useState(() => window.location.hash.replace(/^#\/?/, "").split("?")[0] === "parent");
+  const [parentMode, setParentMode] = useState(parentViewFromLocation);
   const [parentGate, setParentGate] = useState<"loading" | "setup" | "login" | "ready">(parentMode ? "loading" : "ready");
   const [parentToken, setParentToken] = useState<string | null>(null);
   const [parentEmail, setParentEmail] = useState("");
@@ -841,6 +845,24 @@ function App() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = (nextView: View) => { if (window.location.hash !== `#/${nextView}`) window.history.pushState({}, "", `#/${nextView}`); setView(nextView); setSidebarOpen(false); };
+  useEffect(() => {
+    const syncParentMode = () => {
+      const nextParentMode = parentViewFromLocation();
+      setParentMode(nextParentMode);
+      if (nextParentMode) {
+        setParentGate("loading");
+        setParentToken(null);
+        setParentEmail("");
+        setParentError("");
+      }
+    };
+    window.addEventListener("hashchange", syncParentMode);
+    window.addEventListener("popstate", syncParentMode);
+    return () => {
+      window.removeEventListener("hashchange", syncParentMode);
+      window.removeEventListener("popstate", syncParentMode);
+    };
+  }, []);
   useEffect(() => {
     if (parentMode) {
       const query = window.location.hash.split("?")[1] || "";
@@ -854,8 +876,16 @@ function App() {
   useEffect(() => { if (user) void api<Summary>("/api/v1/dashboard/summary").then(setSummary).catch(() => undefined); }, [user]);
   useEffect(() => { const syncView = () => setView(viewFromLocation()); window.addEventListener("popstate", syncView); window.addEventListener("hashchange", syncView); return () => { window.removeEventListener("popstate", syncView); window.removeEventListener("hashchange", syncView); }; }, []);
   useEffect(() => { const openMessenger = (event: Event) => { setRequestedConversation((event as CustomEvent<number>).detail || null); navigate("messenger"); }; window.addEventListener("crafthub:open-messenger", openMessenger); return () => window.removeEventListener("crafthub:open-messenger", openMessenger); }, []);
+  const openParentLogin = () => {
+    window.history.pushState({}, "", "#/parent");
+    setParentMode(true);
+    setParentGate("loading");
+    setParentToken(null);
+    setParentEmail("");
+    setParentError("");
+  };
   if (parentMode) return parentGate === "ready" ? <ParentPortal /> : parentGate === "loading" ? <main className="auth-page"><div className="auth-card"><p className="muted">Elternzugang wird geprüft …</p></div></main> : <ParentGate mode={parentGate} token={parentToken} email={parentEmail} initialError={parentError} onReady={() => setParentGate("ready")} />;
-  if (!user) return <Auth onLogin={setUser} />;
+  if (!user) return <Auth onLogin={setUser} onParentLogin={openParentLogin} />;
 
   const canAdmin = summary?.permissions.admin_panel || user.role === "OWNER" || user.role === "ADMIN";
   const canDevelop = ["OWNER", "ADMIN", "DEVELOPER"].includes(user.role);

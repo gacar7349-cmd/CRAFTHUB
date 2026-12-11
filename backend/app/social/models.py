@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
-from backend.app.db import Base
+from backend.app.core.database import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
