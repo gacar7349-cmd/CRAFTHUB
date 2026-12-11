@@ -7,7 +7,7 @@ from backend.app.auth.dependencies import current_user
 from backend.app.auth.age import group_requires_moderation
 from backend.app.api.messaging import chat_ready, manager
 from backend.app.auth.models import User
-from backend.app.api.files import storage_path
+from backend.app.api.files import remove_storage_file
 from backend.app.files.models import StoredFile
 from backend.app.db import get_db
 from backend.app.messaging.models import Conversation, ConversationMember, Message, MessageReaction, PinnedMessage, ConversationType
@@ -87,11 +87,13 @@ async def delete_message(conversation_id: int, message_id: int, user: User = Dep
     if not message or message.conversation_id != conversation_id or not chat_ready(db, conversation_id, user.id): raise HTTPException(404, "Nachricht nicht gefunden.")
     if message.sender_id != user.id and user.role not in {"OWNER", "ADMIN"}: raise HTTPException(403, "Keine Berechtigung.")
     attachment = db.get(StoredFile, message.attachment_file_id) if message.attachment_file_id else None
+    attachment_path_record = attachment
     if attachment:
-        (storage_path() / attachment.storage_name).unlink(missing_ok=True)
         db.delete(attachment)
         message.attachment_file_id = None
     message.deleted_at = datetime.now(timezone.utc); db.commit()
+    if attachment_path_record:
+        remove_storage_file(attachment_path_record)
     result = message_for(db, message)
     await manager.broadcast(conversation_id, {"type": "message_updated", "message": result})
     return {"status": "deleted", "message": result}

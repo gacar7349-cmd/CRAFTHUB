@@ -9,6 +9,7 @@ __pycache__/
 node_modules/
 dist/
 logs/
+storage/
 .env
 .env.*
 !.env.example

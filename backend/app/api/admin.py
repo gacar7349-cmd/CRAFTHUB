@@ -1,15 +1,15 @@
-import json
 from datetime import datetime, timezone
-from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import admin_user
 from backend.app.auth.models import AuditLog, ParentAccessGrant, ParentAccount, ParentSession, RegistrationRequest, Role, User, UserSession
-from backend.app.auth.security import fixed_session_expiry
+from backend.app.auth.security import fixed_session_expiry, revoke_user_sessions
+from backend.app.api.files import remove_storage_file
 from backend.app.db import get_db
 from backend.app.core.config import get_settings
+from backend.app.core.audit import add_audit_log
 from backend.app.developer.models import BugComment, BugHistory, BugReport
 from backend.app.files.models import StoredFile
 from backend.app.messaging.models import ChatRequest, Conversation, ConversationMember, Message, MessageReaction, PinnedMessage
@@ -26,7 +26,7 @@ class ActiveUpdate(BaseModel):
     is_active: bool
 
 def audit(db: Session, actor: User, action: str, target: User, details: dict) -> None:
-    db.add(AuditLog(actor_id=actor.id, action=action, target_type="USER", target_id=str(target.id), details=json.dumps(details, ensure_ascii=False)))
+    add_audit_log(db, actor_id=actor.id, action=action, target_type="USER", target_id=target.id, details=details)
 
 def as_user(user: User, db: Session) -> dict:
     parent_account = None
@@ -100,7 +100,8 @@ def change_role(user_id: int, payload: RoleUpdate, admin: User = Depends(admin_u
         owner_count = db.scalar(select(func.count(User.id)).where(User.role == Role.OWNER.value)) or 0
         if owner_count <= 1: raise HTTPException(409, "Der letzte Owner darf nicht entfernt werden.")
     previous = target.role; target.role = payload.role.value
-    audit(db, admin, "USER_ROLE_CHANGED", target, {"from": previous, "to": target.role}); db.commit()
+    revoked_sessions = revoke_user_sessions(db, target.id)
+    audit(db, admin, "USER_ROLE_CHANGED", target, {"from": previous, "to": target.role, "revoked_sessions": revoked_sessions}); db.commit()
     return as_user(target, db)
 
 @router.patch("/users/{user_id}/status")
@@ -109,8 +110,13 @@ def change_status(user_id: int, payload: ActiveUpdate, admin: User = Depends(adm
     if not target: raise HTTPException(404, "Benutzer nicht gefunden.")
     if target.id == admin.id and not payload.is_active: raise HTTPException(409, "Du kannst deinen eigenen Account nicht deaktivieren.")
     if admin.role != Role.OWNER.value and target.role in {Role.OWNER.value, Role.ADMIN.value}: raise HTTPException(403, "Nur der Owner darf Administratoren sperren.")
+    if target.role == Role.OWNER.value and target.is_active and not payload.is_active:
+        active_owners = db.scalar(select(func.count(User.id)).where(User.role == Role.OWNER.value, User.is_active.is_(True))) or 0
+        if active_owners <= 1:
+            raise HTTPException(409, "Der letzte aktive Owner darf nicht deaktiviert werden.")
     target.is_active = payload.is_active
-    audit(db, admin, "USER_STATUS_CHANGED", target, {"is_active": target.is_active}); db.commit()
+    revoked_sessions = revoke_user_sessions(db, target.id) if not target.is_active else 0
+    audit(db, admin, "USER_STATUS_CHANGED", target, {"is_active": target.is_active, "revoked_sessions": revoked_sessions}); db.commit()
     return as_user(target, db)
 
 @router.delete("/users/{user_id}")
@@ -199,11 +205,6 @@ def delete_user(user_id: int, admin: User = Depends(admin_user), db: Session = D
     db.execute(delete(WorkspaceAccessGrant).where(WorkspaceAccessGrant.user_id == target.id))
 
     owned_files = db.scalars(select(StoredFile).where(StoredFile.owner_id == target.id)).all()
-    storage_dir = Path(get_settings().storage_dir)
-    for stored_file in owned_files:
-        path = storage_dir / stored_file.storage_name
-        if path.is_file():
-            path.unlink()
     db.execute(delete(ProjectFile).where(ProjectFile.file_id.in_(select(StoredFile.id).where(StoredFile.owner_id == target.id))))
     db.execute(delete(StoredFile).where(StoredFile.owner_id == target.id))
 
@@ -211,6 +212,8 @@ def delete_user(user_id: int, admin: User = Depends(admin_user), db: Session = D
     db.execute(update(AuditLog).where(AuditLog.actor_id == target.id).values(actor_id=None))
     db.delete(target)
     db.commit()
+    for stored_file in owned_files:
+        remove_storage_file(stored_file)
     return {"status": "deleted_permanently", "user_id": user_id}
 
 @router.get("/audit-logs")

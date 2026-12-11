@@ -10,4 +10,4 @@ def test_meta_is_versioned() -> None:
     response = TestClient(app).get("/api/v1/meta")
     assert response.status_code == 200
     assert response.json()["status"] == "foundation"
-    assert response.json()["version"] == "0.1.2"
+    assert response.json()["version"] == "0.1.3"

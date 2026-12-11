@@ -5,7 +5,7 @@ from argon2 import PasswordHasher
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
-from backend.app.auth.models import AuthAttempt
+from backend.app.auth.models import AuthAttempt, UserSession
 from backend.app.core.config import get_settings
 
 _passwords = PasswordHasher()
@@ -49,6 +49,24 @@ def new_session_token() -> str:
 
 def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def revoke_user_sessions(db: Session, user_id: int, *, except_token_hash: str | None = None) -> int:
+    """Revoke every active session for a user, optionally keeping one session alive."""
+    now = datetime.now(timezone.utc)
+    sessions = db.scalars(
+        select(UserSession).where(
+            UserSession.user_id == user_id,
+            UserSession.revoked_at.is_(None),
+        )
+    ).all()
+    revoked = 0
+    for session in sessions:
+        if except_token_hash and session.token_hash == except_token_hash:
+            continue
+        session.revoked_at = now
+        revoked += 1
+    return revoked
 
 
 def email_lookup(value: str) -> str:

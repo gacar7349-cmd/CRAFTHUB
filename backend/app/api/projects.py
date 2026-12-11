@@ -234,7 +234,12 @@ def remove_member(project_id: int, member_user_id: int, user: User = Depends(cur
 
 @router.post("/{project_id}/files/{file_id}")
 def add_file(project_id: int, file_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
     role = project_role(db, project_id, user.id)
+    if not project:
+        raise HTTPException(404, "Projekt nicht gefunden.")
+    if role not in {ProjectRole.OWNER, ProjectRole.ADMIN, ProjectRole.DEVELOPER}:
+        raise HTTPException(403, "Projektmitgliedschaft mit Schreibzugriff erforderlich.")
     file = db.get(StoredFile, file_id)
     if not file: raise HTTPException(404, "Datei nicht gefunden.")
     if role not in {ProjectRole.OWNER, ProjectRole.ADMIN, ProjectRole.DEVELOPER} and file.owner_id != user.id: raise HTTPException(403, "Keine Berechtigung.")

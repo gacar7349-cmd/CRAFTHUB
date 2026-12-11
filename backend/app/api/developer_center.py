@@ -29,6 +29,7 @@ from backend.app.developer.center_models import (
 )
 from backend.app.projects.models import Project, ProjectMember, ProjectRole
 from backend.app.notifications.service import create_notification, notify_roles
+from backend.app.core.audit import add_audit_log
 
 router = APIRouter(prefix="/api/v1/developer-center", tags=["developer-center"])
 
@@ -64,7 +65,7 @@ def ensure_project_access(db: Session, user: User, project_id: int, write: bool 
 
 
 def audit(db: Session, actor: User, action: str, target_type: str, target_id: int | str | None, details: dict | None = None) -> None:
-    db.add(AuditLog(actor_id=actor.id, action=action, target_type=target_type, target_id=str(target_id) if target_id is not None else None, details=json.dumps(details or {}, ensure_ascii=False)))
+    add_audit_log(db, actor_id=actor.id, action=action, target_type=target_type, target_id=target_id, details=details)
 
 
 class ProfileUpdate(BaseModel):

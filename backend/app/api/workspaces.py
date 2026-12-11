@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import current_user
 from backend.app.auth.models import AuditLog, Role, User, UserSession
 from backend.app.auth.permissions import has_permission
-from backend.app.auth.security import hash_session_token, new_session_token
+from backend.app.auth.security import fixed_session_expiry, hash_session_token, new_session_token
 from backend.app.core.config import get_settings
 from backend.app.db import get_db
 from backend.app.developer.center_models import DeveloperTask, RuntimeWorker, RuntimeWorkspaceLease, Workspace, WorkspaceAccessGrant, WorkspaceProfile, WorkspaceStatus, utcnow
@@ -224,8 +224,11 @@ def active_v2_session(request: Request, user: User, db: Session) -> UserSession:
     if not value.startswith("v2."):
         raise HTTPException(403, "Für Workspace-Zugriff ist eine aktuelle Session erforderlich. Bitte neu anmelden.")
     session = db.scalar(select(UserSession).where(UserSession.user_id == user.id, UserSession.token_hash == hash_session_token(value[3:]), UserSession.revoked_at.is_(None)))
-    if not session or aware(session.expires_at) <= datetime.now(timezone.utc):
+    effective_expiry = fixed_session_expiry(session.created_at, session.expires_at) if session else None
+    if not session or not effective_expiry or effective_expiry <= datetime.now(timezone.utc):
         raise HTTPException(401, "Die CraftHub-Session ist abgelaufen.")
+    if effective_expiry < aware(session.expires_at):
+        session.expires_at = effective_expiry
     return session
 
 
@@ -282,7 +285,8 @@ def resolve_gateway_token_context(workspace_id: int, token: str, origin: str | N
     now = datetime.now(timezone.utc)
     session = db.get(UserSession, grant.session_id) if grant else None
     user = db.get(User, grant.user_id) if grant else None
-    if not grant or not session or session.revoked_at is not None or aware(session.expires_at) <= now or not user or not user.is_active or aware(grant.expires_at) <= now:
+    session_expiry = fixed_session_expiry(session.created_at, session.expires_at) if session else None
+    if not grant or not session or session.revoked_at is not None or not session_expiry or session_expiry <= now or not user or not user.is_active or aware(grant.expires_at) <= now:
         raise HTTPException(401, "Workspace-Gateway-Session ist ungültig oder abgelaufen.")
     if grant.origin and origin and grant.origin != origin:
         raise HTTPException(403, "Origin stimmt nicht mit der Gateway-Session überein.")
@@ -662,7 +666,8 @@ def validate_gateway_token(payload: GatewayTokenRequest, request: Request, db: S
     session = db.get(UserSession, grant.session_id)
     user = db.get(User, grant.user_id)
     workspace = db.get(Workspace, grant.workspace_id)
-    if not session or session.revoked_at is not None or aware(session.expires_at) <= now or not user or not user.is_active or not workspace:
+    session_expiry = fixed_session_expiry(session.created_at, session.expires_at) if session else None
+    if not session or session.revoked_at is not None or not session_expiry or session_expiry <= now or not user or not user.is_active or not workspace:
         raise HTTPException(401, "Workspace-Zugriff ist nicht mehr gültig.")
     if WorkspaceStatus(workspace.status) not in {WorkspaceStatus.RUNNING, WorkspaceStatus.IDLE}:
         raise HTTPException(409, "Der Workspace ist derzeit nicht erreichbar.")

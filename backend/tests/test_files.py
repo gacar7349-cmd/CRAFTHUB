@@ -52,3 +52,16 @@ def test_chat_attachment_is_not_public_storage() -> None:
         assert receiver_client.get(f"/api/v1/files/{file_id}/download").content == b"private chat file"
         assert outsider_client.get(f"/api/v1/files/{file_id}/download").status_code == 403
         assert sender_client.delete(f"/api/v1/conversations/{conversation['id']}/messages/{attached.json()['id']}").status_code == 200
+
+
+def test_binary_upload_must_match_declared_extension() -> None:
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            user = db.query(User).filter_by(email="file-signature@example.com").one_or_none()
+            if not user:
+                user = User(username="file-signature", email="file-signature@example.com", password_hash=hash_password("file-signature-password-123"), role="MEMBER", email_verified=True)
+                db.add(user)
+                db.commit()
+        assert client.post("/api/v1/auth/login", json={"email": "file-signature@example.com", "password": "file-signature-password-123"}).status_code == 200
+        rejected = client.post("/api/v1/files", files={"upload": ("image.png", BytesIO(b"not an image"), "image/png")})
+        assert rejected.status_code == 415

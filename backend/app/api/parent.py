@@ -1,4 +1,3 @@
-import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -9,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.auth.age import requires_parental_consent
 from backend.app.auth.dependencies import ParentContext, parent_access
-from backend.app.auth.models import AuditLog, ParentAccessGrant, ParentAccount, ParentSession, User
+from backend.app.auth.models import ParentAccessGrant, ParentAccount, ParentSession, User
 from backend.app.auth.schemas import OriginalEmail
 from backend.app.auth.security import SESSION_MAX_AGE_SECONDS, SESSION_TTL, email_lookup, hash_password, hash_session_token, login_rate_limited, new_session_token, record_login_attempt, verify_password
 from backend.app.api.files import storage_path
@@ -20,6 +19,7 @@ from backend.app.messaging.models import ChatRequest, ChatRequestStatus, Convers
 from backend.app.projects.models import Project, ProjectInvitation, ProjectInvitationStatus, ProjectMember
 from backend.app.social.models import Block, FriendRequest, FriendRequestStatus, Friendship
 from backend.app.core.config import get_settings
+from backend.app.core.audit import add_audit_log
 
 router = APIRouter(prefix="/api/v1/parent", tags=["parent-supervision"])
 
@@ -41,7 +41,7 @@ def public_user(user: User | None) -> dict:
 
 def audit_parent(db: Session, context: ParentContext, action: str, target_id: str | None = None, details: dict | None = None) -> None:
     payload = {"parent_grant_id": context.grant.id, "child_user_id": context.child.id, **(details or {})}
-    db.add(AuditLog(actor_id=None, action=action, target_type="PARENT_SUPERVISION", target_id=target_id or str(context.child.id), details=json.dumps(payload, ensure_ascii=False)))
+    add_audit_log(db, actor_id=None, action=action, target_type="PARENT_SUPERVISION", target_id=target_id or str(context.child.id), details=payload)
 
 
 def child_profile(child: User) -> dict:

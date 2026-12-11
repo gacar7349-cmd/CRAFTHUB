@@ -9,7 +9,7 @@ from backend.app.auth.dependencies import current_user
 from backend.app.auth.age import group_requires_moderation, private_contact_forbidden, requires_parent_contact_review, requires_parental_consent
 from backend.app.auth.models import User, UserSession
 from backend.app.auth.security import fixed_session_expiry, hash_session_token, read_session
-from backend.app.api.files import store_upload
+from backend.app.api.files import remove_storage_file, store_upload
 from backend.app.db import SessionLocal, get_db
 from backend.app.core.config import get_settings
 from backend.app.files.models import StoredFile
@@ -206,7 +206,15 @@ async def send_attachment(conversation_id: int, upload: UploadFile = File(...), 
     if len(caption) > 10000: raise HTTPException(422, "Die Nachricht ist zu lang.")
     record = await store_upload(upload, user, db)
     message = Message(conversation_id=conversation_id, sender_id=user.id, body=caption, attachment_file_id=record.id)
-    db.add(message); db.commit(); db.refresh(message); result = serialize_message(message, db)
+    try:
+        db.add(message); db.commit(); db.refresh(message)
+    except Exception:
+        db.rollback()
+        db.delete(record)
+        db.commit()
+        remove_storage_file(record)
+        raise
+    result = serialize_message(message, db)
     await manager.broadcast(conversation_id, {"type": "message", "message": result}); return result
 
 @router.websocket("/ws/conversations/{conversation_id}")
@@ -225,6 +233,12 @@ def websocket_user(db: Session, value: str | None) -> User | None:
         return db.get(User, session.user_id)
     user_id = read_session(value)
     return db.get(User, user_id) if user_id else None
+
+
+def websocket_access_is_current(db: Session, value: str | None, conversation_id: int, user_id: int) -> bool:
+    """Re-check session, account status and chat policy during a live connection."""
+    user = websocket_user(db, value)
+    return bool(user and user.is_active and user.id == user_id and chat_ready(db, conversation_id, user_id))
 
 
 async def conversation_websocket(websocket: WebSocket, conversation_id: int, version: str) -> None:
@@ -251,6 +265,10 @@ async def conversation_websocket(websocket: WebSocket, conversation_id: int, ver
             except ValueError:
                 await websocket.send_json({"type": "error", "message": "Ungültiges WebSocket-JSON."})
                 continue
+            with SessionLocal() as db:
+                if not websocket_access_is_current(db, value, conversation_id, user_id):
+                    await websocket.close(code=4401)
+                    return
             message_type = data.get("type")
             if message_type == "ping":
                 await websocket.send_json({"type": "pong"})

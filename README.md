@@ -1,10 +1,10 @@
 # CRAFT HUB
 
-## Release v0.1.2
+## Release v0.1.3
 
 CraftHub ist eine private Kollaborationsplattform für Minecraft- und Software-Teams. Die Anwendung verbindet sichere Teamkommunikation, Freundschaften, Projekte, Dateien, Entwickleraufgaben und kontrollierte Workspace-Runtimes in einer gemeinsamen Oberfläche.
 
-Die Version `v0.1.2` enthält die stabilisierte Messenger- und WebSocket-v2-Kommunikation, private Dateiübertragungen, rollenbasierte Administration, Elternaufsicht für betreute Konten, kurze serverseitige Sessions und den bereinigten öffentlichen Registrierungsfluss.
+Die Version `v0.1.3` baut auf dem stabilisierten Messenger- und WebSocket-v2-System auf und ergänzt eine gehärtete Security-Schicht, zentralisierte Core-Komponenten, sichere Audit-Ereignisse und zusätzliche Berechtigungsprüfungen.
 
 ## Funktionen
 
@@ -233,6 +233,11 @@ Versionierte Alembic-Dateien liegen unter `backend/alembic/versions/`:
 
 - `0001_baseline`: bestehendes Schema als Migrationsbasis
 - `0002_message_attachments`: Zuordnung von Dateien zu Chatnachrichten
+- `0003_youth_protection`: Altersgruppen und Jugendschutzfelder
+- `0004_parent_supervision`: Elternfreigaben und Elternzugriffe
+- `0005_parent_accounts`: verknüpfte Elternkonten
+- `0006_project_parent_review`: Elternfreigaben für Projekteinladungen
+- `0007_case_insensitive_identity_indexes`: eindeutige E-Mail-Identität ohne Änderung der Originalschreibweise
 
 Für kontrollierte Produktionsmigrationen:
 
@@ -310,9 +315,25 @@ Weitere Hinweise:
 - [Workspace Runtime](docs/WORKSPACE_RUNTIME.md)
 - [Migrationsgrundlage](backend/MIGRATIONS.md)
 
-## Release v0.1.2
+## Release v0.1.3
 
 Der Release umfasst:
+
+- serverseitige Origin- und Referer-Prüfung für zustandsverändernde HTTP-Anfragen
+- zentrale HTTP-Sicherheitsheader und `Cache-Control: no-store` für API-Antworten
+- sofortiger Session-Widerruf bei Kontosperrung und Rollenänderung
+- Schutz des letzten aktiven Owner-Kontos
+- erneute Berechtigungsprüfung bei jeder Aktion in WebSocket-v2-Verbindungen
+- harte Session-Laufzeit von fünf Stunden auch für Workspace-Gateway-Zugriffe
+- transaktionssichere Löschung von privaten Dateien und Chat-Anhängen
+- grundlegende Prüfung von Binärsignaturen bei Uploads
+- Schutz privater Projekte gegen unberechtigte Dateiverknüpfungen
+- case-insensitive Datenbankindizes für Benutzer- und Elternkonto-E-Mails
+- zentrale Core-Komponente für HTTP-Sicherheit
+- zentrale, redigierte und auf 4.000 Zeichen begrenzte Audit-Details
+- temporärer Test-Storage, damit Tests keine produktiven Dateien erzeugen
+- vollständige Security-Regressionstests mit 56 Backend-Tests
+- Docker-, Python-Compile-, Frontend-Build- und Migrationsprüfungen
 
 - neue Messenger-Komposition mit eigener Chat-Arbeitsfläche
 - Symbolaktionen für Bearbeiten, Anheften und Löschen
@@ -333,7 +354,7 @@ Der Release umfasst:
 - Benutzername-only-Suche im öffentlichen Messenger
 - Aufräumen verwaister, bereits genehmigter Registrierungsanfragen nach gelöschten Konten
 - zusätzliche Alembic-Migrationen für Jugendschutz, Elternkonten und Projektfreigaben
-- Release-Metadaten auf `0.1.2` synchronisiert
+- Release-Metadaten auf `0.1.3` synchronisiert
 
 ## Lizenz
 

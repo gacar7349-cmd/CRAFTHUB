@@ -1,14 +1,14 @@
-import json
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 from backend.app.auth.dependencies import current_user, admin_user
 from backend.app.auth.age import AgeGroup, age_group_for, requires_parental_consent
-from backend.app.auth.models import AuditLog, ParentAccessGrant, ParentAccount, RegistrationRequest, RegistrationStatus, User, UserSession
+from backend.app.auth.models import ParentAccessGrant, ParentAccount, RegistrationRequest, RegistrationStatus, User, UserSession
 from backend.app.auth.schemas import LoginRequest, PasswordChangeRequest, RegisterRequest, RegistrationResponse, UserResponse
-from backend.app.auth.security import SESSION_MAX_AGE_SECONDS, SESSION_TTL, email_lookup, expiry, fixed_session_expiry, hash_password, hash_session_token, login_rate_limited, new_session_token, new_token, record_login_attempt, verify_password
+from backend.app.auth.security import SESSION_MAX_AGE_SECONDS, SESSION_TTL, email_lookup, expiry, fixed_session_expiry, hash_password, hash_session_token, login_rate_limited, new_session_token, new_token, record_login_attempt, revoke_user_sessions, verify_password
 from backend.app.core.config import get_settings
+from backend.app.core.audit import add_audit_log
 from backend.app.db import get_db
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -16,7 +16,7 @@ admin_router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
 def audit_auth(db: Session, actor_id: int | None, action: str, target_type: str, target_id: str | None = None, details: dict | None = None) -> None:
-    db.add(AuditLog(actor_id=actor_id, action=action, target_type=target_type, target_id=target_id, details=json.dumps(details or {}, ensure_ascii=False)))
+    add_audit_log(db, actor_id=actor_id, action=action, target_type=target_type, target_id=target_id, details=details)
 
 def expire_request(item: RegistrationRequest) -> None:
     expires_at = item.expires_at
@@ -106,9 +106,9 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
         db.commit()
         raise HTTPException(429, "Zu viele fehlgeschlagene Anmeldeversuche. Bitte später erneut versuchen.")
     user = db.scalar(select(User).where(func.lower(User.email) == identifier))
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         record_login_attempt(db, provided_email, ip_address, False)
-        audit_auth(db, user.id if user else None, "AUTH_LOGIN_FAILED", "USER" if user else "AUTH", str(user.id) if user else None, {"identifier": provided_email, "ip_address": ip_address})
+        audit_auth(db, user.id if user else None, "AUTH_LOGIN_FAILED", "USER" if user else "AUTH", str(user.id) if user else None, {"identifier": provided_email, "ip_address": ip_address, "inactive": bool(user and not user.is_active)})
         db.commit()
         raise HTTPException(401, "E-Mail oder Passwort ist falsch.")
     record_login_attempt(db, provided_email, ip_address, True)
@@ -146,12 +146,7 @@ def change_password(payload: PasswordChangeRequest, request: Request, user: User
     user.password_hash = hash_password(payload.new_password)
     current_value = request.cookies.get("crafthub_session", "")
     current_hash = hash_session_token(current_value[3:]) if current_value.startswith("v2.") else None
-    now = datetime.now(timezone.utc)
-    revoked = 0
-    for session in db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))).all():
-        if session.token_hash != current_hash:
-            session.revoked_at = now
-            revoked += 1
+    revoked = revoke_user_sessions(db, user.id, except_token_hash=current_hash)
     audit_auth(db, user.id, "AUTH_PASSWORD_CHANGED", "USER", str(user.id), {"revoked_sessions": revoked})
     db.commit()
     return {"status": "ok", "revoked_sessions": revoked}

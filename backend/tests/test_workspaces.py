@@ -5,14 +5,17 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
+from starlette.requests import Request
 
 from backend.app.auth.models import User
-from backend.app.auth.security import hash_password
+from backend.app.auth.security import hash_password, hash_session_token, new_session_token
 from backend.app.db import SessionLocal
 from backend.app.developer.center_models import Workspace
 from backend.app.main import app
 from backend.app.core.config import get_settings
-from backend.app.api.workspaces import gateway_redirect_location, runtime_cookie_for_workspace, runtime_cookie_header, runtime_cookie_is_current
+from backend.app.api.workspaces import active_v2_session, gateway_redirect_location, runtime_cookie_for_workspace, runtime_cookie_header, runtime_cookie_is_current
+from backend.app.auth.models import UserSession
 
 
 def test_developer_workspace_lifecycle_requires_manager_for_provisioning(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,6 +137,22 @@ def test_stale_openvscode_cookie_is_not_treated_as_current() -> None:
     assert runtime_cookie_is_current(workspace, {"cookie": "vscode-tkn=stale-token"}) is False
     assert runtime_cookie_is_current(workspace, {"cookie": "vscode-tkn=current-token-012345678901234567890123456789"}) is True
     assert runtime_cookie_for_workspace(workspace, {"cookie": "vscode-tkn=stale-token; vscode-tkn=current-token-012345678901234567890123456789"}) == "vscode-tkn=current-token-012345678901234567890123456789"
+
+
+def test_workspace_access_rejects_legacy_thirty_day_session() -> None:
+    email = f"workspace-old-session-{uuid4().hex}@example.com"
+    raw_session = new_session_token()
+    with SessionLocal() as db:
+        user = User(username="workspace-old-session-" + uuid4().hex[:8], email=email, password_hash=hash_password("workspace-old-session-password-123"), role="DEVELOPER", email_verified=True)
+        db.add(user)
+        db.flush()
+        now = datetime.now(timezone.utc)
+        db.add(UserSession(user_id=user.id, token_hash=hash_session_token(raw_session), created_at=now - timedelta(hours=6), last_seen_at=now, expires_at=now + timedelta(days=30)))
+        db.commit()
+        scope = {"type": "http", "method": "GET", "path": "/", "headers": [(b"cookie", ("crafthub_session=v2." + raw_session).encode())], "query_string": b"", "server": ("testserver", 80), "client": ("testclient", 1234), "scheme": "http"}
+        with pytest.raises(HTTPException) as error:
+            active_v2_session(Request(scope), user, db)
+        assert error.value.status_code == 401
 
 
 def test_member_cannot_create_or_read_another_users_workspace() -> None:

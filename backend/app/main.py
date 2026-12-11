@@ -25,6 +25,7 @@ from backend.app.api.parent import router as parent_router
 from backend.app.api.health import router as health_router
 from backend.app.api.meta import router as meta_router
 from backend.app.core.config import get_settings
+from backend.app.core.http_security import security_middleware
 from backend.app.core.logging import configure_logging
 from backend.app.db import init_db
 
@@ -39,7 +40,8 @@ async def lifespan(_: FastAPI):
     yield
     logger.info("Backend stopping", extra={"component": "SYSTEM", "event": "shutdown"})
 
-app = FastAPI(title=settings.app_name, version="0.1.2", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.1.3", lifespan=lifespan)
+app.middleware("http")(security_middleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 app.include_router(health_router)
 app.include_router(meta_router)
