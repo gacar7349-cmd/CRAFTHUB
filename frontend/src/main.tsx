@@ -12,10 +12,36 @@ type Summary = { user: User; permissions: { admin_panel: boolean }; counts: { us
 type AdminUser = User & { email_verified: boolean; created_at: string; parent_account?: { id: number | null; email: string; status: "ACTIVE" | "INVITED"; is_active: boolean; password_set: boolean; created_at: string; last_login_at: string | null } | null };
 type Registration = { id: number; username: string; email: string; status: string; email_verified: boolean; birth_date: string | null; age_group: string; parent_email: string | null; parental_consent_required: boolean; parental_consent_verified: boolean; expires_at: string; created_at: string };
 
+function formatApiError(detail: unknown, fallback = "Die Anfrage ist fehlgeschlagen."): string {
+  if (typeof detail === "string" && detail.trim()) return detail;
+
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map(item => {
+        if (typeof item === "string") return item;
+        if (!item || typeof item !== "object") return "";
+        const error = item as Record<string, unknown>;
+        return typeof error.msg === "string" ? error.msg : typeof error.message === "string" ? error.message : "";
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return [...new Set(messages)].join(" ");
+  }
+
+  if (detail && typeof detail === "object") {
+    const error = detail as Record<string, unknown>;
+    for (const key of ["message", "msg", "detail", "error"]) {
+      const message = formatApiError(error[key], "");
+      if (message) return message;
+    }
+  }
+
+  return fallback;
+}
+
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch((import.meta.env.VITE_API_URL || "") + path, { ...options, credentials: "include", headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Die Anfrage ist fehlgeschlagen.");
+  if (!response.ok) throw new Error(formatApiError(data?.detail ?? data));
   return data;
 }
 
@@ -84,7 +110,8 @@ function Auth({ onLogin, onParentLogin }: { onLogin: (user: User) => void; onPar
         const result = await api<{ user: User }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(values) });
         onLogin(result.user);
       } else {
-        const result = await api<{ message: string; verification_url?: string; parental_consent_url?: string }>("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ ...values, accept_terms: values.accept_terms === "on", accept_privacy: values.accept_privacy === "on", accept_youth_safety: values.accept_youth_safety === "on" }) });
+        const parentEmail = typeof values.parent_email === "string" ? values.parent_email.trim() : "";
+        const result = await api<{ message: string; verification_url?: string; parental_consent_url?: string }>("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ ...values, parent_email: parentEmail || null, accept_terms: values.accept_terms === "on", accept_privacy: values.accept_privacy === "on", accept_youth_safety: values.accept_youth_safety === "on" }) });
         setMessage(result.message); setVerificationUrl(result.verification_url || null); setParentConsentUrl(result.parental_consent_url || null);
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unbekannter Fehler"); }
